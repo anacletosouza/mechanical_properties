@@ -1,72 +1,129 @@
-pip install tqdm numpy MDAnalysis
+# Mechanical Properties Analysis Toolkit
 
+A comprehensive Python toolkit for analyzing mechanical properties from Molecular Dynamics (MD) simulations, with special support for multimeric protein systems.
 
-Parallel Processing: The main script now uses ProcessPoolExecutor to process time blocks in parallel
+## Features
 
-Sequential Blocks: Time points are split into sequential blocks so each worker processes consecutive frames
+- **RMSD Analysis**: Root Mean Square Deviation with per-chain and per-domain support
+- **RMSF Analysis**: Per-residue fluctuations with domain-level aggregation
+- **DCCM**: Distance-based Dynamic Cross-Correlation Matrix with PyMOL visualization
+- **PCA/FEL**: Principal Component Analysis with Free Energy Landscape projection
+- **Rotational Properties**: Angular momentum, torque, and rotational diffusion coefficients
+- **Vector Angle Analysis**: Time-resolved angle calculations between defined vectors
 
-Worker Directories: Creates proc_1, proc_2, etc. directories to avoid file conflicts
+## Installation
 
-Overlap for Previous Frame: Each block (except the first) includes the previous frame to calculate velocities
+### From source
+```bash
+git clone https://github.com/anacletosouza/mechanical_properties.git
+cd mechanical_properties
+pip install -e .
+```
 
-Temporary CSV Files: Each frame writes to a temporary CSV file, which are then collected and merged
+### Dependencies
+- MDAnalysis >= 2.0.0
+- numpy >= 1.19.0
+- pandas >= 1.2.0
+- matplotlib >= 3.3.0
+- scikit-learn >= 0.24.0
+- scipy >= 1.6.0
+- statsmodels >= 0.12.0
+- tqdm >= 4.50.0
 
-Final Sorting: All results are collected and sorted by time before writing to the final TSV file
+Optional:
+- PyMOL (for DCCM visualization)
 
-New Arguments: Added --cpus and --select_group parameters
+## Quick Start
 
-TSV Output: Final output is in TSV format for better compatibility
+### RMSD Analysis
+```bash
+mec-property rmsd \
+    --tpr_files sim.tpr \
+    --xtc_files sim.xtc \
+    --input_len_chain "fix=A:1273,B:1273,C:1273" \
+    --residue_selection "A:RBD=319:541,NTD=13:303;B:FP=788:806,HR1=910:984" \
+    --start_time_ps 10000 \
+    --output rmsd_results
+```
 
-Argument        Description                                          Required
---tpr           GROMACS .tpr file                                    Yes
---xtc           Trajectory .xtc file                                 Yes
---index         Index file .ndx (optional)                           No
---select_group  Group for extraction (e.g., "32" or "glycoprotein")  No (default: "32")
---start         Initial time in ps                                   Yes
---end           Final time in ps                                     Yes
---step          Time step in ps                                      Yes
---TM            Residue range for TM helix                           Yes
---v1            Residue range for v1 helix                           Yes
---v2            Residue range for v2 helix                           Yes
---v3            Residue range for ectodomain                         Yes
---pivot_vTM     Pivot residue for TM                                 Yes
---pivot_v1      Pivot residue for v1                                 Yes
---pivot_v2      Pivot residue for v2                                 Yes
---pivot_v3      Pivot residue for v3                                 Yes
---output        Output file (TSV)                                    No (default: angular_momentum_output.tsv)
---print_vectors Print vectors to console                             No
---cpus          Number of CPUs for parallelization                   No (default: 1)
---progress      Show progress bar                                    No (default: True)
+### DCCM with PyMOL Visualization
+```bash
+mec-property dccm \
+    --tpr_files sim.tpr \
+    --xtc_files sim.xtc \
+    --input_len_chain "fix=A:1273,B:1273,C:1273" \
+    --start_number_res "fix=A:1,B:34,C:1" \
+    --residue_selection "A:RBD=319:541,NTD=13:303" \
+    --start_time_ps 10000 \
+    --top_projected_corr_max 100 \
+    --select_corr_only \
+    --output correlation_results
+```
 
-with progress bar
+### PCA with Free Energy Landscape
+```bash
+mec-property pca \
+    --tpr_files sim.tpr \
+    --xtc_files sim.xtc \
+    --input_len_chain "fix=A:1273,B:1273,C:1273" \
+    --residue_selection "A:RBD=319:541,NTD=13:303" \
+    --start_time_ps 10000 \
+    --temperature 310 \
+    --output pca_results
+```
 
+### Rotational Properties Analysis
+```bash
+mec-property rotation \
+    --tpr_files sim.tpr \
+    --xtc_files sim.xtc \
+    --start_time_ps 10000 \
+    --end_time_ps 500000 \
+    --output_dir rotational_results
+```
 
-python3 ../../angular_momentum_scripts/time_serie_angular_momentum.py \
-    --tpr solv_ions.tpr \
-    --xtc md_center_fit.xtc \
-    --index delta_rep1_analysis/index.ndx \
-    --start 0 \
-    --end 500000 \
-    --step 1000 \
-    --TM 1223:1246 \
-    --v1 1180:1212 \
-    --v2 1148:1163 \
-    --v3 10:1143 \
-    --pivot_v3 1143 \
-    --pivot_v1 1212 \
-    --pivot_v2 1163 \
-    --pivot_vTM 1246 \
-    --output delta_rep_1_membrane_fixed_angular_momentum_output.tsv \
-    --print_vectors \
-    --cpus 64 \
-    --select_group glycoprotein
-    
-    
-    
-    
-    
-After applying these scripts, it is necessary to run 
+## Input Format Support
 
-/home/anacleto/Desktop/projects_UG/project_1_virion_simulation/AA_simulations/with_membranes/MD_files_AA_analysis/ANGLES_TORQUE_MOMENTUM_TSV/angular_momentum_scripts/correction_coluns_files_tsv.py 
+All scripts handle **linearized topologies** where:
+- Multiple chains are concatenated into a single segment
+- Residue numbering is continuous (e.g., 1-4223 for trimeric spike)
+- Chain IDs are NOT encoded in the structure
 
-in the same dir that contain the TSV files, to add all columns.
+Required inputs:
+- `--input_len_chain`: Chain lengths (e.g., "fix=A:1273,B:1273,C:1273")
+- `--residue_selection`: Per-chain domains (e.g., "A:RBD=319:541,NTD=13:303")
+- `--start_number_res`: Starting residue numbers for PyMOL (e.g., "fix=A:1,B:34,C:1")
+
+## Output Structure
+
+Each analysis creates:
+```
+output_directory/
+├── TSV/           # Tab-separated value files with numerical results
+├── FIGURES/       # Publication-ready plots (PNG and SVG)
+├── PICKLE/        # Serialized Python objects for reloading
+├── PYMOL/         # PyMOL sessions and visualization files (if applicable)
+└── report.txt     # Summary statistics and analysis report
+```
+
+## Citation
+
+If you use this toolkit in your research, please cite:
+
+```
+Anacleto Silva de Souza. Mechanical Properties Analysis Toolkit for MD Simulations. 
+GitHub Repository. https://github.com/anacletosouza/mechanical_properties
+```
+
+## License
+
+MIT License - See LICENSE file for details.
+
+## Author
+
+**Anacleto Silva de Souza** - anacletosilvadesouza@usp.br
+
+## Contributing
+
+Issues and pull requests are welcome! Please ensure your code follows PEP 8 and includes appropriate documentation.
+```
