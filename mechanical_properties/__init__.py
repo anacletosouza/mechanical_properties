@@ -1,18 +1,26 @@
+#!/usr/bin/env python3
 """
-...
+Mechanical Properties Analysis Toolkit
 """
+
+from .wrappers import (
+    calculate_angles,
+    angular_momentum,
+    plot_momentum,
+    fix_columns,
+    extract_properties,
+    run_all_analysis
+)
 
 __version__ = "1.0.0"
 __author__ = "Anacleto Silva de Souza"
-
-# Import main CLI function for easy access
-from .cli import main
-
-# Import wrappers for console scripts
-from .wrappers import (
-   ...
+__email__ = "anacletosilvadesouza@usp.br"
 
 __all__ = [
-    'main',
-   ...
+    'calculate_angles',
+    'angular_momentum',
+    'plot_momentum',
+    'fix_columns',
+    'extract_properties',
+    'run_all_analysis'
 ]

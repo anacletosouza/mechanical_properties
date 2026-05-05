@@ -11,7 +11,7 @@ mechanical_properties.egg-info/dependency_links.txt
 mechanical_properties.egg-info/entry_points.txt
 mechanical_properties.egg-info/requires.txt
 mechanical_properties.egg-info/top_level.txt
-mechanical_properties/bin/extract_physical_properties.sh
+mechanical_properties/bin/run_all_analysis.sh
 mechanical_properties/scripts/dccm.py
 mechanical_properties/scripts/pca_fel.py
 mechanical_properties/scripts/rmsd_analysis.py

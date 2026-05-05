@@ -24,16 +24,24 @@ def run_all_analysis():
     script_path = bin_dir / "run_all_analysis.sh"
     
     # Make sure the script is executable
-    script_path.chmod(0o755)
-    
-    # Pass all arguments to the script
-    cmd = [str(script_path)] + sys.argv[1:]
-    subprocess.run(cmd)
+    if script_path.exists():
+        script_path.chmod(0o755)
+        # Pass all arguments to the script
+        cmd = [str(script_path)] + sys.argv[1:]
+        subprocess.run(cmd)
+    else:
+        print(f"Error: Pipeline script not found at {script_path}", file=sys.stderr)
+        print("Please ensure bin/run_all_analysis.sh exists", file=sys.stderr)
+        sys.exit(1)
 
 def calculate_angles():
     """Wrapper for script_calculate_angles_timeseries.py"""
     scripts_dir = get_scripts_dir()
     script_path = scripts_dir / "script_calculate_angles_timeseries.py"
+    
+    if not script_path.exists():
+        print(f"Error: Script not found: {script_path}", file=sys.stderr)
+        sys.exit(1)
     
     sys.argv[0] = str(script_path)
     exec(open(script_path).read())
@@ -43,6 +51,10 @@ def angular_momentum():
     scripts_dir = get_scripts_dir()
     script_path = scripts_dir / "time_serie_angular_momentum.py"
     
+    if not script_path.exists():
+        print(f"Error: Script not found: {script_path}", file=sys.stderr)
+        sys.exit(1)
+    
     sys.argv[0] = str(script_path)
     exec(open(script_path).read())
 
@@ -50,6 +62,10 @@ def plot_momentum():
     """Wrapper for figures_momentum.py"""
     scripts_dir = get_scripts_dir()
     script_path = scripts_dir / "figures_momentum.py"
+    
+    if not script_path.exists():
+        print(f"Error: Script not found: {script_path}", file=sys.stderr)
+        sys.exit(1)
     
     sys.argv[0] = str(script_path)
     exec(open(script_path).read())
@@ -59,6 +75,10 @@ def fix_columns():
     scripts_dir = get_scripts_dir()
     script_path = scripts_dir / "correction_coluns_files_tsv.py"
     
+    if not script_path.exists():
+        print(f"Error: Script not found: {script_path}", file=sys.stderr)
+        sys.exit(1)
+    
     sys.argv[0] = str(script_path)
     exec(open(script_path).read())
 
@@ -66,6 +86,10 @@ def extract_properties():
     """Wrapper for bin/extract_physical_properties.sh"""
     bin_dir = get_bin_dir()
     script_path = bin_dir / "extract_physical_properties.sh"
+    
+    if not script_path.exists():
+        print(f"Error: Script not found: {script_path}", file=sys.stderr)
+        sys.exit(1)
     
     script_path.chmod(0o755)
     cmd = [str(script_path)] + sys.argv[1:]
