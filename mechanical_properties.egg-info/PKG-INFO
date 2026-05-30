@@ -23,132 +23,280 @@ License-File: LICENSE
 
 # Mechanical Properties Analysis Toolkit
 
-A comprehensive Python toolkit for analyzing mechanical properties from Molecular Dynamics (MD) simulations, with special support for multimeric protein systems.
+A Python toolkit for extracting structural, dynamical, and mechanical properties from Molecular Dynamics (MD) simulations of proteins and biomolecular complexes.
 
-## Features
+Designed for large multimeric systems such as viral glycoproteins, membrane proteins, and protein assemblies, the toolkit provides automated workflows for RMSD, RMSF, DCCM, PCA/FEL, rotational dynamics, and vector-angle analyses.
 
-- **RMSD Analysis**: Root Mean Square Deviation with per-chain and per-domain support
-- **RMSF Analysis**: Per-residue fluctuations with domain-level aggregation
-- **DCCM**: Distance-based Dynamic Cross-Correlation Matrix with PyMOL visualization
-- **PCA/FEL**: Principal Component Analysis with Free Energy Landscape projection
-- **Rotational Properties**: Angular momentum, torque, and rotational diffusion coefficients
-- **Vector Angle Analysis**: Time-resolved angle calculations between defined vectors
+---
 
-## Installation
+## This toolkit to analyze MD trajectory
 
-### From source
+Most MD analysis tools require extensive scripting and manual post-processing. This package provides:
+
+--Support for multimeric proteins with linearized residue numbering
+
+--Domain-level and chain-level analyses
+
+--Figures (PNG and SVG)
+
+--Statistical summaries in TSV format
+
+--Automated Free Energy Landscape generation
+
+--PyMOL integration for structural visualization
+
+--Command-line interface with reproducible workflows
+
+---
+
+# Installation
+
+Clone the repository and install in editable mode:
+
 ```bash
 git clone https://github.com/anacletosouza/mechanical_properties.git
+
 cd mechanical_properties
+
 pip install -e .
 ```
 
-### Dependencies
-- MDAnalysis >= 2.0.0
-- numpy >= 1.19.0
-- pandas >= 1.2.0
-- matplotlib >= 3.3.0
-- scikit-learn >= 0.24.0
-- scipy >= 1.6.0
-- statsmodels >= 0.12.0
-- tqdm >= 4.50.0
+Verify installation:
 
-Optional:
-- PyMOL (for DCCM visualization)
+```bash
+mec-property --help
+```
 
-## Quick Start
+---
 
-### RMSD Analysis
+# Typical Workflow
+
+A common workflow for analyzing a trimeric SARS-CoV-2 Spike glycoprotein is:
+
+```text
+Trajectory
+     ↓
+Alignment
+     ↓
+RMSD
+     ↓
+RMSF
+     ↓
+DCCM
+     ↓
+PCA/FEL
+     ↓
+Structural Interpretation
+```
+
+---
+
+# Example System
+
+The examples below assume a trimeric Spike glycoprotein:
+
+| Chain | Length |
+| ----- | ------ |
+| A     | 1273   |
+| B     | 1273   |
+| C     | 1273   |
+
+Domain definitions:
+
+| Domain | Residues  |
+| ------ | --------- |
+| NTD    | 13–303    |
+| RBD    | 319–541   |
+| FP     | 788–806   |
+| HR1    | 910–984   |
+| HR2    | 1131–1162 |
+
+---
+
+# RMSD Analysis
+
+Calculate structural deviation during the simulation.
+
 ```bash
 mec-property rmsd \
-    --tpr_files sim.tpr \
-    --xtc_files sim.xtc \
-    --input_len_chain "fix=A:1273,B:1273,C:1273" \
-    --residue_selection "A:RBD=319:541,NTD=13:303;B:FP=788:806,HR1=910:984" \
-    --start_time_ps 10000 \
-    --output rmsd_results
+--tpr_files wt_rep1_analysis/glycoprotein.tpr \
+--xtc_files wt_rep1_analysis/md_center_fit.xtc \
+--input_len_chain "fix=A:1273,B:1273,C:1273" \
+--residue_selection "A:RBD=319:541,NTD=13:303;B:RBD=319:541,NTD=13:303;C:RBD=319:541,NTD=13:303" \
+--start_time_ps 10000 \
+--output RMSD/wt
 ```
 
-### DCCM with PyMOL Visualization
+Generated outputs:
+
+```text
+RMSD/
+├── TSV/
+├── FIGURES/
+└── report.txt
+```
+
+---
+
+# RMSF Analysis
+
+Measure residue flexibility throughout the simulation.
+
+```bash
+mec-property rmsf \
+--tpr_files wt_rep1_analysis/glycoprotein.tpr wt_rep2_analysis/glycoprotein.tpr \
+--xtc_files wt_rep1_analysis/md_center_fit.xtc wt_rep2_analysis/md_center_fit.xtc \
+--input_len_chain "fix=A:1273,B:1273,C:1273" \
+--residue_selection "A:RBD=319:541,NTD=13:303,FP=788:806,HR1=910:984,HR2=1131:1162;B:RBD=319:541,NTD=13:303,FP=788:806,HR1=910:984,HR2=1131:1162;C:RBD=319:541,NTD=13:303,FP=788:806,HR1=910:984,HR2=1131:1162" \
+--start_time_ps 10000 \
+--output RMSF/wt
+```
+
+Outputs include:
+
+* Per-residue RMSF
+* Per-domain RMSF
+* Per-chain RMSF
+* Publication-ready plots
+
+---
+
+# Dynamic Cross-Correlation Matrix (DCCM)
+
+Evaluate correlated motions between residues.
+
 ```bash
 mec-property dccm \
-    --tpr_files sim.tpr \
-    --xtc_files sim.xtc \
-    --input_len_chain "fix=A:1273,B:1273,C:1273" \
-    --start_number_res "fix=A:1,B:34,C:1" \
-    --residue_selection "A:RBD=319:541,NTD=13:303" \
-    --start_time_ps 10000 \
-    --top_projected_corr_max 100 \
-    --select_corr_only \
-    --output correlation_results
+--tpr_files wt_rep1_analysis/glycoprotein.tpr \
+--xtc_files wt_rep1_analysis/md_center_fit.xtc \
+--input_len_chain "fix=A:1273,B:1273,C:1273" \
+--start_number_res "fix=A:1,B:1,C:1" \
+--residue_selection "A:RBD=319:541,NTD=13:303" \
+--start_time_ps 10000 \
+--output DCCM/wt
 ```
 
-### PCA with Free Energy Landscape
+Produces:
+
+* Correlation matrices
+* Heatmaps
+* PyMOL sessions
+* Structural projections of correlated residues
+
+---
+
+# Principal Component Analysis (PCA)
+
+Identify dominant collective motions and construct Free Energy Landscapes.
+
 ```bash
 mec-property pca \
-    --tpr_files sim.tpr \
-    --xtc_files sim.xtc \
-    --input_len_chain "fix=A:1273,B:1273,C:1273" \
-    --residue_selection "A:RBD=319:541,NTD=13:303" \
-    --start_time_ps 10000 \
-    --temperature 310 \
-    --output pca_results
+--tpr_files wt_rep1_analysis/glycoprotein.tpr \
+--xtc_files wt_rep1_analysis/md_center_fit.xtc \
+--input_len_chain "fix=A:1273,B:1273,C:1273" \
+--residue_selection "A=1:1140;B=1:1140;C=1:1140" \
+--start_time_ps 10000 \
+--temperature 310 \
+--bins 50 \
+--output PCA_FEL/wt
 ```
 
-### Rotational Properties Analysis
+Generated outputs:
+
+* PCA projections
+* Explained variance tables
+* Free Energy Landscapes
+* FEL vs simulation time
+* Energy histograms
+
+---
+
+# Rotational Dynamics
+
+Analyze rotational diffusion and angular motion.
+
 ```bash
 mec-property rotation \
-    --tpr_files sim.tpr \
-    --xtc_files sim.xtc \
-    --start_time_ps 10000 \
-    --end_time_ps 500000 \
-    --output_dir rotational_results
+--tpr_files wt_rep1_analysis/glycoprotein.tpr \
+--xtc_files wt_rep1_analysis/md_center_fit.xtc \
+--start_time_ps 10000 \
+--end_time_ps 500000 \
+--output_dir ROTATION/wt
 ```
 
-## Input Format Support
+Outputs include:
 
-All scripts handle **linearized topologies** where:
-- Multiple chains are concatenated into a single segment
-- Residue numbering is continuous (e.g., 1-4223 for trimeric spike)
-- Chain IDs are NOT encoded in the structure
+* Angular velocity
+* Angular momentum
+* Torque
+* Rotational diffusion coefficient
 
-Required inputs:
-- `--input_len_chain`: Chain lengths (e.g., "fix=A:1273,B:1273,C:1273")
-- `--residue_selection`: Per-chain domains (e.g., "A:RBD=319:541,NTD=13:303")
-- `--start_number_res`: Starting residue numbers for PyMOL (e.g., "fix=A:1,B:34,C:1")
+---
 
-## Output Structure
+# Expected Output Structure
 
-Each analysis creates:
-```
-output_directory/
-├── TSV/           # Tab-separated value files with numerical results
-├── FIGURES/       # Publication-ready plots (PNG and SVG)
-├── PICKLE/        # Serialized Python objects for reloading
-├── PYMOL/         # PyMOL sessions and visualization files (if applicable)
-└── report.txt     # Summary statistics and analysis report
-```
-
-## Citation
-
-If you use this toolkit in your research, please cite:
-
-```
-Anacleto Silva de Souza. Mechanical Properties Analysis Toolkit for MD Simulations. 
-GitHub Repository. https://github.com/anacletosouza/mechanical_properties
+```text
+analysis_output/
+├── TSV/
+│   ├── results.tsv
+│   └── statistics.tsv
+│
+├── FIGURES/
+│   ├── figure1.png
+│   ├── figure1.svg
+│   └── ...
+│
+├── PICKLE/
+│
+├── PYMOL/
+│
+└── report.txt
 ```
 
-## License
+---
 
-MIT License - See LICENSE file for details.
+# Supported Systems
 
-## Author
+The toolkit was originally developed and tested for:
 
-**Anacleto Silva de Souza** - anacletosilvadesouza@usp.br
+* SARS-CoV-2 Spike glycoprotein
+* Viral envelope proteins
+* Trimeric membrane proteins
+* Large protein assemblies
 
-## Contributing
+but can be applied to any MD trajectory compatible with MDAnalysis.
 
-Issues and pull requests are welcome! Please ensure your code follows PEP 8 and includes appropriate documentation.
+---
+
+# Citation
+
+If you use this software in published work, please cite:
+
+```text
+Anacleto Silva de Souza, Cristiane Rodrigues Guzzo and Siewert-Jan Marrink
+
+Mechanical Properties Analysis Toolkit for Molecular Dynamics Simulations.
+https://github.com/anacletosouza/mechanical_properties
 ```
+
+---
+
+# Authors
+
+Anacleto Silva de Souza, Cristiane Rodrigues Guzzo and Siewert-Jan Marrink
+
+University of São Paulo (USP) & University of Groningen (UG)
+
+[anacletosilvadesouza@usp.br](mailto:anacletosilvadesouza@usp.br)
+
+---
+
+# License
+
+MIT License
+
+```
+```
+
 
 
