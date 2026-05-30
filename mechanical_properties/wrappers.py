@@ -125,13 +125,20 @@ def extract_properties():
     subprocess.run(cmd)
 
 def rotational_analysis():
-    """Wrapper for rotational_analysis.py with full argument support including --df_rot"""
+    """Wrapper for rotational_analysis.py (formerly rotational_properties.py)"""
     scripts_dir = get_scripts_dir()
+    
+    # Try the new script name first
     script_path = scripts_dir / "rotational_analysis.py"
     
+    # If not found, try the old name
     if not script_path.exists():
-        print(f"Error: Script not found: {script_path}", file=sys.stderr)
-        print("Please ensure rotational_analysis.py exists in the scripts directory", file=sys.stderr)
+        script_path = scripts_dir / "rotational_properties.py"
+    
+    if not script_path.exists():
+        print(f"Error: Script not found. Tried:", file=sys.stderr)
+        print(f"  - {scripts_dir}/rotational_analysis.py", file=sys.stderr)
+        print(f"  - {scripts_dir}/rotational_properties.py", file=sys.stderr)
         sys.exit(1)
     
     # Remove the wrapper name from argv and execute the script

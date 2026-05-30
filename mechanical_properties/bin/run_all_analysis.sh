@@ -538,8 +538,22 @@ run_rotational_analysis() {
     
     log_message "Using rotational diffusion model: $dof_desc"
     
-    # Use the correct script name - rotational_analysis.py (the modified one with df_rot support)
-    local cmd="python3 ${SCRIPTS_DIR}/rotational_analysis.py"
+    # Use o script correto - primeiro tenta rotational_analysis.py, depois rotational_properties.py
+    local script_path=""
+    
+    # Try the new script name first
+    if [ -f "${SCRIPTS_DIR}/rotational_analysis.py" ]; then
+        script_path="${SCRIPTS_DIR}/rotational_analysis.py"
+        log_message "Using script: rotational_analysis.py"
+    elif [ -f "${SCRIPTS_DIR}/rotational_properties.py" ]; then
+        script_path="${SCRIPTS_DIR}/rotational_properties.py"
+        log_message "Using script: rotational_properties.py"
+    else
+        log_error "Could not find rotational analysis script (rotational_analysis.py or rotational_properties.py)"
+        return 1
+    fi
+    
+    local cmd="python3 $script_path"
     cmd="$cmd --tpr_files $TPR_FILES"
     cmd="$cmd --xtc_files $XTC_FILES"
     cmd="$cmd --start_time_ps $START_TIME_PS"
