@@ -458,7 +458,7 @@ class RotationalPlotter:
         self.timeseries_dir = self.figures_dir / "TIME_SERIES"
         self.prob_distr_dir = self.figures_dir / "PROB_DISTR"
         self.diffusion_dir = self.figures_dir / "DIFFUSION"
-        self.angular_dir = self.figures_dir / "ANGULAR_VELOCITY"
+        #self.angular_dir = self.figures_dir / "ANGULAR_VELOCITY"
         self.combined_dir = self.figures_dir / "COMBINED"
         
         self.timeseries_dir.mkdir(parents=True, exist_ok=True)
@@ -1207,7 +1207,6 @@ Angular MSD Results:
     print(f"    │   ├── TIME_SERIES/")
     print(f"    │   ├── PROB_DISTR/")
     print(f"    │   ├── DIFFUSION/ (angular_msd.png, angular_msd_rep*.png, diffusion_summary.png)")
-    print(f"    │   ├── ANGULAR_VELOCITY/")
     print(f"    │   ├── COMBINED/ (rotational_combined_*.png/svg)")
     print(f"    └── report.txt")
 
