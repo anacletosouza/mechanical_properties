@@ -194,10 +194,15 @@ def compute_cumulative_rotation(rotations, start_idx, lag):
         R_cum = rotations[start_idx + j] @ R_cum
     return R_cum
 
-def compute_angular_msd(rotations, dt_ps, max_lag_time_ps):
+def compute_angular_msd(rotations, dt_ps, max_lag_time_ps, df_rot=6):
     """
     Compute Mean Square Angular Displacement
-    ⟨θ²(t)⟩ = 2 D_rot t
+    ⟨θ²(t)⟩ = (df_rot) * D_rot t
+    
+    where df_rot is 2, 4, or 6 depending on degrees of freedom:
+    df_rot=2: ⟨θ²⟩ = 2·D_rot·t (1 DOF)
+    df_rot=4: ⟨θ²⟩ = 4·D_rot·t (2 DOF)
+    df_rot=6: ⟨θ²⟩ = 6·D_rot·t (3 DOF)
     
     Returns:
     lags_ps: lag times in picoseconds
@@ -223,13 +228,15 @@ def compute_angular_msd(rotations, dt_ps, max_lag_time_ps):
     
     return lags_ps, msd, msd_std
 
-def fit_diffusion_from_msd(lags_ps, msd, dt_ps):
+def fit_diffusion_from_msd(lags_ps, msd, dt_ps, df_rot=6):
     """
     Extract rotational diffusion coefficient from MSD
-    ⟨θ²(t)⟩ = 2 D_rot t
+    ⟨θ²(t)⟩ = (df_rot) * D_rot t
     
-    For 3D rotational diffusion: ⟨θ²(t)⟩ = 6 D_rot t (for small angles)
-    Here we use the 1D/2D interpretation: ⟨θ²(t)⟩ = 2 D_rot t
+    where df_rot is 2, 4, or 6 depending on degrees of freedom:
+    df_rot=2: ⟨θ²⟩ = 2·D_rot·t (1 DOF)
+    df_rot=4: ⟨θ²⟩ = 4·D_rot·t (2 DOF)
+    df_rot=6: ⟨θ²⟩ = 6·D_rot·t (3 DOF)
     """
     t_seconds = lags_ps * PS_TO_S
     
@@ -237,7 +244,7 @@ def fit_diffusion_from_msd(lags_ps, msd, dt_ps):
     n_fit = max(5, min(len(t_seconds) // 5, 30))
     
     def linear_model(t, D):
-        return 2 * D * t
+        return df_rot * D * t
     
     try:
         popt, pcov = curve_fit(linear_model, t_seconds[:n_fit], msd[:n_fit])
@@ -254,10 +261,32 @@ def fit_diffusion_from_msd(lags_ps, msd, dt_ps):
     except:
         return 0.0, 0.0, 0.0
 
-def compute_rotational_diffusion_from_trajectory(tpr_file, xtc_file, start_ps, end_ps):
+def compute_rotational_diffusion_from_trajectory(tpr_file, xtc_file, start_ps, end_ps, df_rot=6):
     """
     Compute rotational diffusion coefficient from MD trajectory using angular MSD
+    
+    Parameters:
+    -----------
+    df_rot : int
+        Degrees of freedom for rotational diffusion (1, 2, or 3)
+        Default 6 refers to the scaling factor (2, 4, or 6 respectively)
+        df_rot=1 -> scaling factor 2 (1 DOF)
+        df_rot=2 -> scaling factor 4 (2 DOF)
+        df_rot=3 -> scaling factor 6 (3 DOF)
     """
+    # Convert df_rot to scaling factor
+    if df_rot == 1:
+        scaling_factor = 2
+        dof_name = "1 DOF"
+    elif df_rot == 2:
+        scaling_factor = 4
+        dof_name = "2 DOF"
+    elif df_rot == 3:
+        scaling_factor = 6
+        dof_name = "3 DOF"
+    else:
+        raise ValueError(f"df_rot must be 1, 2, or 3. Got {df_rot}")
+    
     u = mda.Universe(tpr_file, xtc_file)
     
     start_idx = None
@@ -295,16 +324,17 @@ def compute_rotational_diffusion_from_trajectory(tpr_file, xtc_file, start_ps, e
     dt_ps = u.trajectory.dt
     
     print(f"  Computed {len(rotations)} incremental rotations (dt={dt_ps:.1f} ps)")
+    print(f"  Using {dof_name} (⟨θ²⟩ = {scaling_factor}·D_rot·t)")
     
     if len(rotations) < 100:
         raise ValueError(f"Not enough frames: {len(rotations)}")
     
-    # Compute angular MSD
+    # Compute angular MSD with specified degrees of freedom
     max_lag_ps = min(20000, len(rotations) * dt_ps / 4)  # Max 20 ns or 1/4 of trajectory
-    lags_ps, msd, msd_std = compute_angular_msd(rotations, dt_ps, max_lag_ps)
+    lags_ps, msd, msd_std = compute_angular_msd(rotations, dt_ps, max_lag_ps, scaling_factor)
     
-    # Fit diffusion coefficient
-    D_rot, D_err, r2 = fit_diffusion_from_msd(lags_ps, msd, dt_ps)
+    # Fit diffusion coefficient with specified scaling
+    D_rot, D_err, r2 = fit_diffusion_from_msd(lags_ps, msd, dt_ps, scaling_factor)
     
     return {
         'D_rot': D_rot,
@@ -316,7 +346,10 @@ def compute_rotational_diffusion_from_trajectory(tpr_file, xtc_file, start_ps, e
         'msd': msd,
         'msd_std': msd_std,
         'dt_ps': dt_ps,
-        'n_frames': len(rotations)
+        'n_frames': len(rotations),
+        'df_rot': df_rot,
+        'scaling_factor': scaling_factor,
+        'dof_name': dof_name
     }
 
 # ==============================
@@ -610,16 +643,18 @@ class RotationalPlotter:
                 msd_std = diff['msd_std']
                 D_rot = diff['D_rot']
                 r2 = diff['r_squared']
+                dof_name = diff.get('dof_name', '3 DOF')
+                scaling_factor = diff.get('scaling_factor', 6)
                 
                 # Plot MSD with error bands
                 lags_ns = lags_ps / 1000
                 ax.errorbar(lags_ns, msd, yerr=msd_std, 
                            color=colors[idx], linewidth=2, capsize=3,
-                           label=f"{replica} (D={D_rot/1e6:.2f} μs⁻¹, R²={r2:.3f})")
+                           label=f"{replica} ({dof_name}, D={D_rot/1e6:.2f} μs⁻¹, R²={r2:.3f})")
                 
                 # Plot fit line
                 t_sec = lags_ps[:min(30, len(lags_ps))] * PS_TO_S
-                fit_line = 2 * D_rot * t_sec
+                fit_line = scaling_factor * D_rot * t_sec
                 ax.plot(lags_ns[:min(30, len(lags_ns))], fit_line, 
                        '--', color=colors[idx], alpha=0.5, linewidth=1.5)
         
@@ -651,6 +686,8 @@ class RotationalPlotter:
             msd_std = diff['msd_std']
             D_rot = diff['D_rot']
             r2 = diff['r_squared']
+            dof_name = diff.get('dof_name', '3 DOF')
+            scaling_factor = diff.get('scaling_factor', 6)
 
             fig, ax = plt.subplots(figsize=(6, 5))
             self._setup_publication_plot(fig, ax)
@@ -662,14 +699,14 @@ class RotationalPlotter:
             # Fit inicial
             n_fit = min(30, len(lags_ns))
             t_sec = diff['lags_ps'][:n_fit] * PS_TO_S
-            fit_line = 2 * D_rot * t_sec
+            fit_line = scaling_factor * D_rot * t_sec
 
             ax.plot(lags_ns[:n_fit], fit_line,
                    '--', color='red', linewidth=1)
 
             ax.set_xlabel('Δt (ns)', fontsize=16, fontweight='bold')
             ax.set_ylabel('MSD (rad²)', fontsize=16, fontweight='bold')
-            ax.set_title(f'{replica}\nD = {D_rot/1e6:.2f} μs⁻¹, R² = {r2:.3f}', fontsize=14)
+            ax.set_title(f'{replica} ({dof_name})\nD = {D_rot/1e6:.2f} μs⁻¹, R² = {r2:.3f}', fontsize=14)
 
             plt.tight_layout()
 
@@ -773,12 +810,14 @@ class RotationalPlotter:
         replicas = []
         D_vals = []
         D_errors = []
+        dof_labels = []
         
         for rep, data in self.results_data.items():
             if 'diffusion' in data:
                 replicas.append(rep)
                 D_vals.append(data['diffusion']['D_rot_mus'])
                 D_errors.append(data['diffusion']['D_rot_error'] / 1e6)
+                dof_labels.append(data['diffusion'].get('dof_name', '3 DOF'))
         
         if not replicas:
             return
@@ -795,7 +834,7 @@ class RotationalPlotter:
         
         ax.set_xlabel('Replica', fontsize=16, fontweight='bold')
         ax.set_ylabel('Rotational Diffusion Coefficient (μs⁻¹)', fontsize=16, fontweight='bold')
-        ax.set_title('Rotational Diffusion Coefficients from Angular MSD', fontsize=16, fontweight='bold')
+        ax.set_title(f'Rotational Diffusion Coefficients from Angular MSD\n({dof_labels[0] if dof_labels else "3 DOF"})', fontsize=16, fontweight='bold')
         ax.set_xticks(x)
         ax.set_xticklabels(replicas, fontsize=16)
         
@@ -918,9 +957,19 @@ def main():
     parser.add_argument("--xtc_files", nargs="+", required=True)
     parser.add_argument("--start_time_ps", type=float, required=True)
     parser.add_argument("--end_time_ps", type=float, required=True)
+    parser.add_argument("--df_rot", type=int, default=6, choices=[1, 2, 3],
+                       help="Degrees of freedom for rotational diffusion: 1, 2, or 3. "
+                            "Default 6 refers to the scaling factor (2, 4, or 6 respectively). "
+                            "<θ²> = 2·D_rot·t for 1 DOF (df_rot=1), "
+                            "<θ²> = 4·D_rot·t for 2 DOF (df_rot=2), "
+                            "<θ²> = 6·D_rot·t for 3 DOF (df_rot=3)")
     parser.add_argument("--output_dir", default="rotational_analysis")
 
     args = parser.parse_args()
+
+    # Validate df_rot
+    if args.df_rot not in [1, 2, 3]:
+        raise ValueError(f"df_rot must be 1, 2, or 3. Got {args.df_rot}")
 
     os.makedirs(args.output_dir, exist_ok=True)
 
@@ -1035,6 +1084,16 @@ def main():
     print("\n" + "="*60)
     print("Computing Rotational Diffusion via Angular MSD")
     print("="*60)
+    
+    # Map df_rot to description
+    if args.df_rot == 1:
+        dof_desc = "1 DOF: ⟨θ²⟩ = 2·D_rot·t"
+    elif args.df_rot == 2:
+        dof_desc = "2 DOF: ⟨θ²⟩ = 4·D_rot·t"
+    else:
+        dof_desc = "3 DOF: ⟨θ²⟩ = 6·D_rot·t"
+    
+    print(f"Using {dof_desc}")
 
     diffusion_summary = []
 
@@ -1044,13 +1103,16 @@ def main():
         
         try:
             diff_result = compute_rotational_diffusion_from_trajectory(
-                tpr, xtc, args.start_time_ps, args.end_time_ps
+                tpr, xtc, args.start_time_ps, args.end_time_ps, args.df_rot
             )
             
             results_data[replica_name]['diffusion'] = diff_result
             
             diffusion_summary.append({
                 'replica': replica_name,
+                'df_rot': diff_result['df_rot'],
+                'scaling_factor': diff_result['scaling_factor'],
+                'dof_name': diff_result['dof_name'],
                 'D_rot_mus': diff_result['D_rot_mus'],
                 'D_rot_error_mus': diff_result['D_rot_error'] / 1e6,
                 'D_rot_ns': diff_result['D_rot_ns'],
@@ -1059,7 +1121,7 @@ def main():
                 'n_frames': diff_result['n_frames']
             })
             
-            print(f"    D_rot = {diff_result['D_rot_mus']:.3f} ± {diff_result['D_rot_error']/1e6:.3f} μs⁻¹")
+            print(f"    {diff_result['dof_name']}: D_rot = {diff_result['D_rot_mus']:.3f} ± {diff_result['D_rot_error']/1e6:.3f} μs⁻¹")
             print(f"    R² = {diff_result['r_squared']:.4f}")
             
         except Exception as e:
@@ -1092,7 +1154,7 @@ Units Conversion:
 
 Methodology for Rotational Diffusion:
 - Angular Mean Square Displacement (MSD) method
-- ⟨θ²(t)⟩ = 2 D_rot t (small angle approximation)
+- {dof_desc}
 - Diffusion coefficient from linear fit to initial regime
 
 Angular MSD Results:
@@ -1101,6 +1163,7 @@ Angular MSD Results:
 
     for row in diffusion_summary:
         report += f"\n{row['replica']}:\n"
+        report += f"  {row['dof_name']}\n"
         report += f"  D_rot = {row['D_rot_mus']:.3f} ± {row['D_rot_error_mus']:.3f} μs⁻¹\n"
         report += f"  D_rot = {row['D_rot_ns']:.3f} ns⁻¹\n"
         report += f"  R² (fit quality) = {row['r_squared']:.4f}\n"

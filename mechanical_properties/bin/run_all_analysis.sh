@@ -27,6 +27,7 @@ DEFAULT_TEMPERATURE=310
 DEFAULT_PCA_BINS=50
 DEFAULT_DCCM_THRESHOLD=0.7
 DEFAULT_TOP_CORRELATIONS=100
+DEFAULT_DF_ROT=6  # Default: 3 DOF (scaling factor 6)
 
 # Default residue selections (user must provide these)
 CHAIN_LENGTHS=""
@@ -66,6 +67,11 @@ OPTIONS:
     --pca_bins NUM                Bins for PCA histogram (default: ${DEFAULT_PCA_BINS})
     --dccm_threshold NUM          Correlation threshold (default: ${DEFAULT_DCCM_THRESHOLD})
     --top_correlations NUM        Top N correlations to show (default: ${DEFAULT_TOP_CORRELATIONS})
+    --df_rot NUM                  Degrees of freedom for rotational diffusion (1, 2, or 3)
+                                  Default 6 refers to scaling factor (2, 4, or 6 respectively)
+                                  ⟨θ²⟩ = 2·D_rot·t (1 DOF, df_rot=1)
+                                  ⟨θ²⟩ = 4·D_rot·t (2 DOF, df_rot=2)
+                                  ⟨θ²⟩ = 6·D_rot·t (3 DOF, df_rot=3)
     
     --chains_vector_v1 STR        Chain:residue for vector v1 (e.g., "A:319:541,B:319:541")
     --chains_vector_v2 STR        Chain:residue for vector v2 (e.g., "A:819:900,B:900:1541")
@@ -89,6 +95,13 @@ EXAMPLES:
        --chain_lengths "fix=A:1273,B:1273,C:1273" \\
        --residue_selection "A:RBD=319:541,NTD=13:303" \\
        --start_number_res "fix=A:1,B:34,C:1"
+    
+    # With rotational analysis using 1 DOF (⟨θ²⟩ = 2·D_rot·t)
+    $0 --tpr_files sim.tpr --xtc_files sim.xtc \\
+       --chain_lengths "fix=A:1273" \\
+       --residue_selection "A:RBD=319:541" \\
+       --start_number_res "fix=A:1" \\
+       --df_rot 1
     
     # With vector angle analysis
     $0 --tpr_files sim.tpr --xtc_files sim.xtc \\
@@ -118,7 +131,7 @@ log_error() {
 check_dependencies() {
     local missing_deps=()
     
-    for cmd in python3 mdrun; do
+    for cmd in python3; do
         if ! command -v $cmd &> /dev/null; then
             missing_deps+=($cmd)
         fi
@@ -143,7 +156,7 @@ get_script_dir() {
 #===============================================================================
 
 # Parse long options
-TEMP=$(getopt -o h --long tpr_files:,xtc_files:,chain_lengths:,residue_selection:,start_number_res:,start_time_ps:,end_time_ps:,temperature:,pca_bins:,dccm_threshold:,top_correlations:,chains_vector_v1:,chains_vector_v2:,pivot_v1:,pivot_v2:,complement_theta,output_dir:,skip_rmsd,skip_rmsf,skip_dccm,skip_pca,skip_rotation,skip_angle,no_pymol,help -n "$0" -- "$@")
+TEMP=$(getopt -o h --long tpr_files:,xtc_files:,chain_lengths:,residue_selection:,start_number_res:,start_time_ps:,end_time_ps:,temperature:,pca_bins:,dccm_threshold:,top_correlations:,df_rot:,chains_vector_v1:,chains_vector_v2:,pivot_v1:,pivot_v2:,complement_theta,output_dir:,skip_rmsd,skip_rmsf,skip_dccm,skip_pca,skip_rotation,skip_angle,no_pymol,help -n "$0" -- "$@")
 
 if [ $? -ne 0 ]; then
     print_usage
@@ -197,6 +210,10 @@ while true; do
             ;;
         --top_correlations)
             TOP_CORRELATIONS="$2"
+            shift 2
+            ;;
+        --df_rot)
+            DF_ROT="$2"
             shift 2
             ;;
         --chains_vector_v1)
@@ -294,6 +311,13 @@ TEMPERATURE=${TEMPERATURE:-$DEFAULT_TEMPERATURE}
 PCA_BINS=${PCA_BINS:-$DEFAULT_PCA_BINS}
 DCCM_THRESHOLD=${DCCM_THRESHOLD:-$DEFAULT_DCCM_THRESHOLD}
 TOP_CORRELATIONS=${TOP_CORRELATIONS:-$DEFAULT_TOP_CORRELATIONS}
+DF_ROT=${DF_ROT:-$DEFAULT_DF_ROT}
+
+# Validate df_rot
+if [[ ! "$DF_ROT" =~ ^[1-3]$ ]]; then
+    log_error "df_rot must be 1, 2, or 3. Got: $DF_ROT"
+    exit 1
+fi
 
 # Create timestamped output directory if not specified
 if [[ "$BASE_OUTPUT_DIR" == "mechanical_properties_analysis" ]]; then
@@ -311,6 +335,7 @@ log_message "Output directory: $BASE_OUTPUT_DIR"
 log_message "Start time: ${START_TIME_PS} ps"
 log_message "End time: ${END_TIME_PS} ps"
 log_message "Temperature: ${TEMPERATURE} K"
+log_message "Rotational DOF: ${DF_ROT} (⟨θ²⟩ = $((2*DF_ROT))·D_rot·t)"
 log_message ""
 
 # Create analysis directories
@@ -502,11 +527,24 @@ run_rotational_analysis() {
     
     local output_dir="${ANALYSIS_DIRS[rotation]}"
     
-    local cmd="python3 ${SCRIPTS_DIR}/rotational_properties.py"
+    # Map df_rot to description
+    if [ "$DF_ROT" -eq 1 ]; then
+        local dof_desc="1 DOF: ⟨θ²⟩ = 2·D_rot·t"
+    elif [ "$DF_ROT" -eq 2 ]; then
+        local dof_desc="2 DOF: ⟨θ²⟩ = 4·D_rot·t"
+    else
+        local dof_desc="3 DOF: ⟨θ²⟩ = 6·D_rot·t"
+    fi
+    
+    log_message "Using rotational diffusion model: $dof_desc"
+    
+    # Use the correct script name - rotational_analysis.py (the modified one with df_rot support)
+    local cmd="python3 ${SCRIPTS_DIR}/rotational_analysis.py"
     cmd="$cmd --tpr_files $TPR_FILES"
     cmd="$cmd --xtc_files $XTC_FILES"
     cmd="$cmd --start_time_ps $START_TIME_PS"
     cmd="$cmd --end_time_ps $END_TIME_PS"
+    cmd="$cmd --df_rot $DF_ROT"
     cmd="$cmd --output_dir \"$output_dir\""
     
     log_message "Command: $cmd"
@@ -574,6 +612,15 @@ run_vector_angle_analysis() {
 generate_summary_report() {
     local report_file="$SUMMARY_DIR/analysis_summary.txt"
     
+    # Map df_rot to description
+    if [ "$DF_ROT" -eq 1 ]; then
+        local dof_desc="1 DOF: ⟨θ²⟩ = 2·D_rot·t"
+    elif [ "$DF_ROT" -eq 2 ]; then
+        local dof_desc="2 DOF: ⟨θ²⟩ = 4·D_rot·t"
+    else
+        local dof_desc="3 DOF: ⟨θ²⟩ = 6·D_rot·t"
+    fi
+    
     cat > "$report_file" << EOF
 ================================================================================
 MECHANICAL PROPERTIES ANALYSIS SUMMARY
@@ -588,6 +635,7 @@ TPR Files: $TPR_FILES
 XTC Files: $XTC_FILES
 Time Range: $START_TIME_PS - $END_TIME_PS ps
 Temperature: $TEMPERATURE K
+Rotational Diffusion Model: $dof_desc (df_rot=$DF_ROT)
 
 CHAIN CONFIGURATION
 ================================================================================
@@ -603,7 +651,7 @@ EOF
     [ -z "$SKIP_RMSF" ] && [ -n "$RESIDUE_SELECTION" ] && echo "RMSF Analysis: COMPLETED" >> "$report_file" || echo "RMSF Analysis: SKIPPED" >> "$report_file"
     [ -z "$SKIP_DCCM" ] && [ -n "$RESIDUE_SELECTION" ] && echo "DCCM Analysis: COMPLETED" >> "$report_file" || echo "DCCM Analysis: SKIPPED" >> "$report_file"
     [ -z "$SKIP_PCA" ] && [ -n "$RESIDUE_SELECTION" ] && echo "PCA/FEL Analysis: COMPLETED" >> "$report_file" || echo "PCA/FEL Analysis: SKIPPED" >> "$report_file"
-    [ -z "$SKIP_ROTATION" ] && echo "Rotational Analysis: COMPLETED" >> "$report_file" || echo "Rotational Analysis: SKIPPED" >> "$report_file"
+    [ -z "$SKIP_ROTATION" ] && echo "Rotational Analysis: COMPLETED ($dof_desc)" >> "$report_file" || echo "Rotational Analysis: SKIPPED" >> "$report_file"
     [ -z "$SKIP_ANGLE" ] && [ -n "$CHAINS_VECTOR_V1" ] && echo "Vector Angle Analysis: COMPLETED" >> "$report_file" || echo "Vector Angle Analysis: SKIPPED" >> "$report_file"
     
     cat >> "$report_file" << EOF
@@ -626,6 +674,10 @@ VIEWING RESULTS
 ================================================================================
 # Check summary
 cat $SUMMARY_DIR/analysis_summary.txt
+
+# View rotational diffusion results
+cat ${ANALYSIS_DIRS[rotation]}/TSV/diffusion_summary.tsv
+cat ${ANALYSIS_DIRS[rotation]}/report.txt
 
 # View RMSD plots
 ls ${ANALYSIS_DIRS[rmsd]}/FIGURES/
@@ -676,13 +728,13 @@ main() {
     log_message "Results saved to: $BASE_OUTPUT_DIR"
     log_message ""
     log_message "Quick links:"
-    log_message "  Summary: $SUMMARY_DIR/analysis_summary.txt"
-    log_message "  RMSD:    ${ANALYSIS_DIRS[rmsd]}"
-    log_message "  RMSF:    ${ANALYSIS_DIRS[rmsf]}"
-    log_message "  DCCM:    ${ANALYSIS_DIRS[dccm]}"
-    log_message "  PCA:     ${ANALYSIS_DIRS[pca]}"
-    log_message "  Rotation: ${ANALYSIS_DIRS[rotation]}"
-    log_message "  Angle:   ${ANALYSIS_DIRS[angle]}"
+    log_message "  Summary:    $SUMMARY_DIR/analysis_summary.txt"
+    log_message "  RMSD:       ${ANALYSIS_DIRS[rmsd]}"
+    log_message "  RMSF:       ${ANALYSIS_DIRS[rmsf]}"
+    log_message "  DCCM:       ${ANALYSIS_DIRS[dccm]}"
+    log_message "  PCA:        ${ANALYSIS_DIRS[pca]}"
+    log_message "  Rotation:   ${ANALYSIS_DIRS[rotation]}"
+    log_message "  Angle:      ${ANALYSIS_DIRS[angle]}"
     log_message "=========================================="
 }
 
