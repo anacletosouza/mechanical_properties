@@ -250,7 +250,8 @@ but can be applied to any MD trajectory compatible with MDAnalysis.
 If you use this software in published work, please cite:
 
 ```text
-Anacleto Silva de Souza.
+Anacleto Silva de Souza, Cristiane Rodrigues Guzzo and Siewert-Jan Marrink
+
 Mechanical Properties Analysis Toolkit for Molecular Dynamics Simulations.
 https://github.com/anacletosouza/mechanical_properties
 ```
@@ -263,7 +264,7 @@ Anacleto Silva de Souza, Cristiane Rodrigues Guzzo and Siewert-Jan Marrink
 
 University of São Paulo (USP) & University of Groningen (UG)
 
-📧 [anacletosilvadesouza@usp.br](mailto:anacletosilvadesouza@usp.br)
+[anacletosilvadesouza@usp.br](mailto:anacletosilvadesouza@usp.br)
 
 ---
 
