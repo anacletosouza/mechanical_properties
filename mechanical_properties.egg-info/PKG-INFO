@@ -1,12 +1,10 @@
-Metadata-Version: 2.1
-Name: mechanical-properties
+Metadata-Version: 2.4
+Name: mechanical_properties
 Version: 1.0.0
 Summary: Mechanical properties analysis for molecular dynamics trajectories
 Home-page: https://github.com/anacletosouza/mechanical_properties
 Author: Anacleto Silva de Souza
 Author-email: anacletosilvadesouza@usp.br
-License: UNKNOWN
-Platform: UNKNOWN
 Classifier: Development Status :: 4 - Beta
 Classifier: Intended Audience :: Science/Research
 Classifier: License :: OSI Approved :: MIT License
@@ -20,44 +18,103 @@ Classifier: Topic :: Scientific/Engineering :: Chemistry
 Requires-Python: >=3.8
 Description-Content-Type: text/markdown
 License-File: LICENSE
+Requires-Dist: numpy>=1.19.0
+Requires-Dist: scipy>=1.5.0
+Requires-Dist: mdtraj>=1.9.0
+Dynamic: author
+Dynamic: author-email
+Dynamic: classifier
+Dynamic: description
+Dynamic: description-content-type
+Dynamic: home-page
+Dynamic: license-file
+Dynamic: requires-dist
+Dynamic: requires-python
+Dynamic: summary
 
 # Mechanical Properties Analysis Toolkit
 
-A Python toolkit for extracting structural, dynamical, and mechanical properties from Molecular Dynamics (MD) simulations of proteins and biomolecular complexes.
+<div align="center">
 
-Designed for large multimeric systems such as viral glycoproteins, membrane proteins, and protein assemblies, the toolkit provides automated workflows for RMSD, RMSF, DCCM, PCA/FEL, rotational dynamics, and vector-angle analyses.
+![Python](https://img.shields.io/badge/Python-3.10+-blue.svg)
+![MDAnalysis](https://img.shields.io/badge/MDAnalysis-Compatible-green.svg)
+![GROMACS](https://img.shields.io/badge/GROMACS-Supported-orange.svg)
+![License](https://img.shields.io/badge/License-MIT-red.svg)
+![Status](https://img.shields.io/badge/Status-Active-success.svg)
+
+### Structural, Dynamical and Mechanical Analysis of Molecular Dynamics Simulations
+
+*Automated workflows for RMSD, RMSF, DCCM, PCA/FEL, Rotational Dynamics and Vector-Based Structural Analyses*
+
+</div>
 
 ---
 
-## This toolkit to analyze MD trajectory
+# Overview
 
-Most MD analysis tools require extensive scripting and manual post-processing. This package provides:
+**Mechanical Properties Analysis Toolkit** is a Python package designed for the automated extraction of structural, dynamical, and mechanical properties from Molecular Dynamics (MD) simulations.
 
---Support for multimeric proteins with linearized residue numbering
+The toolkit was developed for the analysis of large biomolecular systems, including:
 
---Domain-level and chain-level analyses
+* Viral glycoproteins
+* Membrane proteins
+* Multimeric protein assemblies
+* Protein complexes
+* Coarse-grained and atomistic simulations
 
---Figures (PNG and SVG)
+Built on top of **MDAnalysis**, the package provides reproducible command-line workflows that generate publication-quality figures, statistical reports, and structural interpretations directly from MD trajectories.
 
---Statistical summaries in TSV format
+---
 
---Automated Free Energy Landscape generation
+# Features
 
---PyMOL integration for structural visualization
+## Structural Analysis
 
---Command-line interface with reproducible workflows
+* Root Mean Square Deviation (RMSD)
+* Root Mean Square Fluctuation (RMSF)
+* Dynamic Cross-Correlation Matrix (DCCM)
+
+## Conformational Landscape
+
+* Principal Component Analysis (PCA)
+* Free Energy Landscape (FEL)
+* Eigenvalue and variance decomposition
+
+## Mechanical Properties
+
+* Rotational diffusion coefficient
+* Angular velocity
+* Torque calculations
+* Angular momentum
+
+## Structural Geometry
+
+* Vector-angle analysis
+* Domain orientation measurements
+* Intrinsic rotational vectors
+
+## Visualization
+
+* Publication-ready figures
+* PNG and SVG outputs
+* PyMOL integration
+* TSV statistical summaries
 
 ---
 
 # Installation
 
-Clone the repository and install in editable mode:
+Clone the repository:
 
 ```bash
 git clone https://github.com/anacletosouza/mechanical_properties.git
 
 cd mechanical_properties
+```
 
+Install in editable mode:
+
+```bash
 pip install -e .
 ```
 
@@ -69,39 +126,47 @@ mec-property --help
 
 ---
 
-# Typical Workflow
-
-A common workflow for analyzing a trimeric SARS-CoV-2 Spike glycoprotein is:
+# Typical Analysis Workflow
 
 ```text
-Trajectory
-     ↓
-Alignment
-     ↓
-RMSD
-     ↓
-RMSF
-     ↓
-DCCM
-     ↓
-PCA/FEL
-     ↓
-Structural Interpretation
+                  Molecular Dynamics
+                           │
+                           ▼
+                Trajectory Preparation
+                           │
+                           ▼
+                     Alignment/Fitting
+                           │
+        ┌──────────────────┼──────────────────┐
+        ▼                  ▼                  ▼
+      RMSD               RMSF               DCCM
+        │                  │                  │
+        └──────────┬───────┴──────────┬───────┘
+                   ▼                  ▼
+                 PCA              FEL
+                   │
+                   ▼
+          Structural Interpretation
+                   │
+                   ▼
+          Mechanical Characterization
 ```
 
 ---
 
 # Example System
 
-The examples below assume a trimeric Spike glycoprotein:
+The examples below were performed using the trimeric SARS-CoV-2 Spike glycoprotein.
 
-| Chain | Length |
-| ----- | ------ |
-| A     | 1273   |
-| B     | 1273   |
-| C     | 1273   |
+## Chain Definitions
 
-Domain definitions:
+| Chain | Residues |
+| ----- | -------- |
+| A     | 1–1273   |
+| B     | 1–1273   |
+| C     | 1–1273   |
+
+## Functional Domains
 
 | Domain | Residues  |
 | ------ | --------- |
@@ -115,24 +180,64 @@ Domain definitions:
 
 # RMSD Analysis
 
-Calculate structural deviation during the simulation.
+## Description
+
+Root Mean Square Deviation (RMSD) was calculated to quantify global structural deviations throughout the simulations.
+
+The analysis was performed using two independent replicas for each Spike variant:
+
+* WT
+* Delta
+* Omicron
+
+All three protomers were analyzed simultaneously.
+
+---
+
+## WT
 
 ```bash
 mec-property rmsd \
---tpr_files wt_rep1_analysis/glycoprotein.tpr \
---xtc_files wt_rep1_analysis/md_center_fit.xtc \
---input_len_chain "fix=A:1273,B:1273,C:1273" \
---residue_selection "A:RBD=319:541,NTD=13:303;B:RBD=319:541,NTD=13:303;C:RBD=319:541,NTD=13:303" \
---start_time_ps 10000 \
---output RMSD/wt
+  --tpr_files wt_rep1_analysis/glycoprotein.tpr wt_rep2_analysis/glycoprotein.tpr \
+  --xtc_files wt_rep1_analysis/md_center_fit.xtc wt_rep2_analysis/md_center_fit.xtc \
+  --input_len_chain "fix=A:1273,B:1273,C:1273" \
+  --residue_selection "A:protomer_A=1:1273;B:protomer_B=1:1273;C:protomer_C=1:1273" \
+  --start_time_ps 0 \
+  --output RMSD/WT
 ```
 
-Generated outputs:
+## Delta
+
+```bash
+mec-property rmsd \
+  --tpr_files delta_rep1_analysis/glycoprotein.tpr delta_rep2_analysis/glycoprotein.tpr \
+  --xtc_files delta_rep1_analysis/md_center_fit.xtc delta_rep2_analysis/md_center_fit.xtc \
+  --input_len_chain "fix=A:1273,B:1273,C:1273" \
+  --residue_selection "A:protomer_A=1:1273;B:protomer_B=1:1273;C:protomer_C=1:1273" \
+  --start_time_ps 0 \
+  --output RMSD/delta
+```
+
+## Omicron
+
+```bash
+mec-property rmsd \
+  --tpr_files omicron_rep1_analysis/glycoprotein.tpr omicron_rep2_analysis/glycoprotein.tpr \
+  --xtc_files omicron_rep1_analysis/md_center_fit.xtc omicron_rep2_analysis/md_center_fit.xtc \
+  --input_len_chain "fix=A:1273,B:1273,C:1273" \
+  --residue_selection "A:protomer_A=1:1273;B:protomer_B=1:1273;C:protomer_C=1:1273" \
+  --start_time_ps 0 \
+  --output RMSD/omicron
+```
+
+### Generated Outputs
 
 ```text
 RMSD/
 ├── TSV/
 ├── FIGURES/
+├── PNG/
+├── SVG/
 └── report.txt
 ```
 
@@ -140,103 +245,163 @@ RMSD/
 
 # RMSF Analysis
 
-Measure residue flexibility throughout the simulation.
+## Description
+
+RMSF analysis was performed to quantify residue-level flexibility.
+
+The following Spike domains were investigated:
+
+* NTD (13–303)
+* RBD (319–541)
+* FP (788–806)
+* HR1 (910–984)
+* HR2 (1131–1162)
+
+To exclude the equilibration phase, calculations started after **10 ns**.
+
+---
+
+## WT
 
 ```bash
 mec-property rmsf \
---tpr_files wt_rep1_analysis/glycoprotein.tpr wt_rep2_analysis/glycoprotein.tpr \
---xtc_files wt_rep1_analysis/md_center_fit.xtc wt_rep2_analysis/md_center_fit.xtc \
---input_len_chain "fix=A:1273,B:1273,C:1273" \
---residue_selection "A:RBD=319:541,NTD=13:303,FP=788:806,HR1=910:984,HR2=1131:1162;B:RBD=319:541,NTD=13:303,FP=788:806,HR1=910:984,HR2=1131:1162;C:RBD=319:541,NTD=13:303,FP=788:806,HR1=910:984,HR2=1131:1162" \
---start_time_ps 10000 \
---output RMSF/wt
+  --tpr_files wt_rep1_analysis/glycoprotein.tpr wt_rep2_analysis/glycoprotein.tpr \
+  --xtc_files wt_rep1_analysis/md_center_fit.xtc wt_rep2_analysis/md_center_fit.xtc \
+  --input_len_chain "fix=A:1273,B:1273,C:1273" \
+  --residue_selection "A:RBD=319:541,NTD=13:303,FP=788:806,HR1=910:984,HR2=1131:1162;B:RBD=319:541,NTD=13:303,FP=788:806,HR1=910:984,HR2=1131:1162;C:RBD=319:541,NTD=13:303,FP=788:806,HR1=910:984,HR2=1131:1162" \
+  --start_time_ps 10000 \
+  --output RMSF/wt
 ```
-
-Outputs include:
-
-* Per-residue RMSF
-* Per-domain RMSF
-* Per-chain RMSF
-* Publication-ready plots
 
 ---
 
-# Dynamic Cross-Correlation Matrix (DCCM)
+# Principal Component Analysis (PCA) & Free Energy Landscape (FEL)
 
-Evaluate correlated motions between residues.
+## Description
 
-```bash
-mec-property dccm \
---tpr_files wt_rep1_analysis/glycoprotein.tpr \
---xtc_files wt_rep1_analysis/md_center_fit.xtc \
---input_len_chain "fix=A:1273,B:1273,C:1273" \
---start_number_res "fix=A:1,B:1,C:1" \
---residue_selection "A:RBD=319:541,NTD=13:303" \
---start_time_ps 10000 \
---output DCCM/wt
-```
+PCA was used to identify dominant collective motions of the Spike ectodomain.
 
-Produces:
+### Analysis Parameters
 
-* Correlation matrices
-* Heatmaps
-* PyMOL sessions
-* Structural projections of correlated residues
+| Parameter         | Value    |
+| ----------------- | -------- |
+| Temperature       | 310 K    |
+| Bins              | 50 × 50  |
+| Start time        | 10 ns    |
+| Residues analyzed | 1–1140   |
+| Alignment         | Cα atoms |
+
+The first two principal components were used to construct Free Energy Landscapes (FEL).
 
 ---
 
-# Principal Component Analysis (PCA)
-
-Identify dominant collective motions and construct Free Energy Landscapes.
+## Example
 
 ```bash
 mec-property pca \
---tpr_files wt_rep1_analysis/glycoprotein.tpr \
---xtc_files wt_rep1_analysis/md_center_fit.xtc \
---input_len_chain "fix=A:1273,B:1273,C:1273" \
---residue_selection "A=1:1140;B=1:1140;C=1:1140" \
---start_time_ps 10000 \
---temperature 310 \
---bins 50 \
---output PCA_FEL/wt
+  --tpr_files wt_rep1_analysis/glycoprotein.tpr \
+  --xtc_files wt_rep1_analysis/md_center_fit.xtc \
+  --input_len_chain "fix=A:1273,B:1273,C:1273" \
+  --residue_selection "A=1:1140;B=1:1140;C=1:1140" \
+  --start_time_ps 10000 \
+  --temperature 310 \
+  --bins 50 \
+  --output PCA_FEL/wt_rep1
 ```
 
-Generated outputs:
+### Outputs
 
-* PCA projections
-* Explained variance tables
+* Principal Components
+* Explained Variance
 * Free Energy Landscapes
-* FEL vs simulation time
-* Energy histograms
+* FEL Evolution
+* Free Energy Distributions
+
+---
+
+# Vector Angle Analysis
+
+## Structural Vectors
+
+| Vector | Residues  |
+| ------ | --------- |
+| vTM    | 1214–1254 |
+| v1     | 1172–1202 |
+| v2     | 1144–1158 |
+| v3     | 14–1138   |
+
+## Angular Metrics
+
+```text
+θ1 = angle(vTM , v1)
+
+θ2 = angle(v1 , v2)
+
+θ3 = angle(v2 , v3)
+```
+
+Using the complement convention:
+
+```text
+θ = 180° − θ
+```
+
+---
+
+## Example
+
+```bash
+mec-property angle \
+  --tpr_files wt_rep1_analysis/glycoprotein.tpr wt_rep2_analysis/glycoprotein.tpr \
+  --xtc_files wt_rep1_analysis/md_center_fit.xtc wt_rep2_analysis/md_center_fit.xtc \
+  --time_start_ps 0 \
+  --time_end_ps 500000 \
+  --chains_vector_v1 "A:1214:1254,B:1214:1254,C:1214:1254" \
+  --chains_vector_v2 "A:1172:1202,B:1172:1202,C:1172:1202" \
+  --pivot_v1 "C:1254" \
+  --pivot_v2 "C:1202" \
+  --complement_theta \
+  --output_dir ANGLES/WT/theta1_vTM_v1
+```
 
 ---
 
 # Rotational Dynamics
 
-Analyze rotational diffusion and angular motion.
+## Description
 
-```bash
-mec-property rotation \
---tpr_files wt_rep1_analysis/glycoprotein.tpr \
---xtc_files wt_rep1_analysis/md_center_fit.xtc \
---start_time_ps 10000 \
---end_time_ps 500000 \
---output_dir ROTATION/wt
-```
+Rotational properties were calculated using the full glycoprotein structure, including glycans.
 
-Outputs include:
+The analysis provides:
 
-* Angular velocity
-* Angular momentum
+* Angular Momentum
+* Angular Velocity
+* Rotational Kinetic Energy
 * Torque
-* Rotational diffusion coefficient
+* Precession Angle
+* Rotational Diffusion Coefficient (Drot)
 
 ---
 
-# Expected Output Structure
+## Example
+
+```bash
+mec-property rotation \
+  --tpr_files wt_rep1_analysis/glycoprotein.tpr wt_rep2_analysis/glycoprotein.tpr \
+  --xtc_files wt_rep1_analysis/md_center_fit.xtc wt_rep2_analysis/md_center_fit.xtc \
+  --start_time_ps 10000 \
+  --end_time_ps 500000 \
+  --df_rot 1 \
+  --output_dir full_sequence_rotational/WT
+```
+
+---
+
+# Output Structure
 
 ```text
 analysis_output/
+│
 ├── TSV/
 │   ├── results.tsv
 │   └── statistics.tsv
@@ -257,14 +422,15 @@ analysis_output/
 
 # Supported Systems
 
-The toolkit was originally developed and tested for:
+The toolkit has been extensively tested on:
 
-* SARS-CoV-2 Spike glycoprotein
-* Viral envelope proteins
-* Trimeric membrane proteins
-* Large protein assemblies
+* SARS-CoV-2 Spike Glycoprotein
+* Viral Envelope Proteins
+* Membrane Proteins
+* Large Multimeric Complexes
+* Protein Assemblies
 
-but can be applied to any MD trajectory compatible with MDAnalysis.
+Any trajectory compatible with **MDAnalysis** can be analyzed.
 
 ---
 
@@ -273,9 +439,12 @@ but can be applied to any MD trajectory compatible with MDAnalysis.
 If you use this software in published work, please cite:
 
 ```text
-Anacleto Silva de Souza, Cristiane Rodrigues Guzzo and Siewert-Jan Marrink
+Anacleto Silva de Souza
+Cristiane Rodrigues Guzzo
+Siewert-Jan Marrink
 
-Mechanical Properties Analysis Toolkit for Molecular Dynamics Simulations.
+Mechanical Properties Analysis Toolkit for Molecular Dynamics Simulations
+
 https://github.com/anacletosouza/mechanical_properties
 ```
 
@@ -283,9 +452,14 @@ https://github.com/anacletosouza/mechanical_properties
 
 # Authors
 
-Anacleto Silva de Souza, Cristiane Rodrigues Guzzo and Siewert-Jan Marrink
+**Anacleto Silva de Souza**
+University of São Paulo (USP) and University of Groningen (UG)
 
-University of São Paulo (USP) & University of Groningen (UG)
+**Cristiane Rodrigues Guzzo**
+University of São Paulo (USP)
+
+**Siewert-Jan Marrink**
+University of Groningen (UG)
 
 [anacletosilvadesouza@usp.br](mailto:anacletosilvadesouza@usp.br)
 
@@ -295,8 +469,9 @@ University of São Paulo (USP) & University of Groningen (UG)
 
 MIT License
 
-```
-```
+---
 
+<div align="center">
 
+### If this project helps your research, consider starring the repository.
 

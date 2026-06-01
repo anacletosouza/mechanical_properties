@@ -150,6 +150,25 @@ def rotational_analysis():
     finally:
         sys.argv = original_argv
 
+def pca_fel_kde():
+    """Wrapper for pca_fel_kde.py"""
+    scripts_dir = get_scripts_dir()
+    script_path = scripts_dir / "pca_fel_kde.py"
+    
+    if not script_path.exists():
+        print(f"Error: Script not found: {script_path}", file=sys.stderr)
+        print("Please ensure pca_fel_kde.py exists in the scripts directory", file=sys.stderr)
+        sys.exit(1)
+    
+    # Remove the wrapper name from argv and execute the script
+    original_argv = sys.argv.copy()
+    sys.argv = [str(script_path)] + original_argv[1:]
+    
+    try:
+        exec(open(script_path).read())
+    finally:
+        sys.argv = original_argv
+
 def main():
     """Main entry point for the CLI"""
     parser = argparse.ArgumentParser(
@@ -159,6 +178,14 @@ def main():
 Examples:
   # Run complete pipeline
   mec-property run-all-analysis --tpr_files file1.tpr file2.tpr --xtc_files file1.xtc file2.xtc
+
+  # Run PCA-FEL-KDE analysis
+  mec-property pca-fel-kde --tpr_file simulation.tpr --xtc_file trajectory.xtc
+
+  # Run PCA-FEL-KDE with custom settings
+  mec-property pca-fel-kde --tpr_file sim.tpr --xtc_file sim.xtc \\
+      --temperature 310 --xmin -10 --xmax 10 --ymin -8 --ymax 8 \\
+      --output my_pca_analysis --save_grid --save_points
 
   # Run rotational analysis with 1 DOF
   mec-property rotational-analysis --tpr_files file1.tpr --xtc_files file1.xtc \\
@@ -185,6 +212,30 @@ Examples:
     subparsers.add_parser('plot-momentum', help='Generate plots for momentum analysis')
     subparsers.add_parser('fix-columns', help='Fix column headers in output files')
     subparsers.add_parser('extract-properties', help='Extract physical properties')
+    
+    # PCA-FEL-KDE command
+    pca_fel_kde_parser = subparsers.add_parser('pca-fel-kde', help='PCA with Free Energy Landscape using KDE')
+    pca_fel_kde_parser.add_argument('--tpr_file', required=True, help='TPR topology file')
+    pca_fel_kde_parser.add_argument('--xtc_file', required=True, help='XTC trajectory file')
+    pca_fel_kde_parser.add_argument('--temperature', type=float, default=310, help='Temperature in Kelvin')
+    pca_fel_kde_parser.add_argument('--align', action='store_true', default=True, help='Align trajectory')
+    pca_fel_kde_parser.add_argument('--n_components', type=int, default=10, help='Number of PCs')
+    pca_fel_kde_parser.add_argument('--start_time_ps', type=float, default=0, help='Start time in ps')
+    pca_fel_kde_parser.add_argument('--end_time_ps', type=float, default=0, help='End time in ps')
+    pca_fel_kde_parser.add_argument('--time_chosen_ns', nargs='*', type=float, default=[30, 100, 300, 450], 
+                                    help='Time markers in ns')
+    pca_fel_kde_parser.add_argument('--time_chosen_ps', nargs='*', type=float, default=[], 
+                                    help='Time markers in ps')
+    pca_fel_kde_parser.add_argument('--xmin', type=float, help='X axis minimum')
+    pca_fel_kde_parser.add_argument('--xmax', type=float, help='X axis maximum')
+    pca_fel_kde_parser.add_argument('--ymin', type=float, help='Y axis minimum')
+    pca_fel_kde_parser.add_argument('--ymax', type=float, help='Y axis maximum')
+    pca_fel_kde_parser.add_argument('--output', default='pca_fel_results', help='Output directory')
+    pca_fel_kde_parser.add_argument('--output_filename', default='FEL_temporal_direction.png', 
+                                    help='Output filename base')
+    pca_fel_kde_parser.add_argument('--save_grid', action='store_true', help='Save grid data')
+    pca_fel_kde_parser.add_argument('--save_points', action='store_true', help='Save point data')
+    pca_fel_kde_parser.add_argument('--show_plot', action='store_true', help='Show plot interactively')
     
     # Angular momentum command with df_rot support
     angular_parser = subparsers.add_parser('angular-momentum', help='Calculate angular momentum over trajectory')
@@ -227,6 +278,8 @@ Examples:
         fix_columns()
     elif args.command == 'extract-properties':
         extract_properties()
+    elif args.command == 'pca-fel-kde':
+        pca_fel_kde()
     else:
         parser.print_help()
         sys.exit(1)

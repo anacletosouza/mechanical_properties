@@ -6,4 +6,3 @@ fix-columns = mechanical_properties.wrappers:fix_columns
 mec-property = mechanical_properties.cli:main
 plot-momentum = mechanical_properties.wrappers:plot_momentum
 run-all-analysis = mechanical_properties.wrappers:run_all_analysis
-
