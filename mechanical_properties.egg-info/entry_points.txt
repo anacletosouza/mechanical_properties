@@ -4,5 +4,8 @@ calculate-angles = mechanical_properties.wrappers:calculate_angles
 extract-properties = mechanical_properties.wrappers:extract_properties
 fix-columns = mechanical_properties.wrappers:fix_columns
 mec-property = mechanical_properties.cli:main
+pca-fel-kde = mechanical_properties.wrappers:pca_fel_kde
 plot-momentum = mechanical_properties.wrappers:plot_momentum
+rotational-analysis = mechanical_properties.wrappers:rotational_analysis
 run-all-analysis = mechanical_properties.wrappers:run_all_analysis
+
