@@ -43,7 +43,8 @@ Built on top of **MDAnalysis**, the package provides reproducible command-line w
 ## Conformational Landscape
 
 * Principal Component Analysis (PCA)
-* Free Energy Landscape (FEL)
+* Free Energy Landscape (FEL) - Histogram-based
+* **Free Energy Landscape (FEL) - Kernel Density Estimation (KDE)**
 * Eigenvalue and variance decomposition
 
 ## Mechanical Properties
@@ -261,7 +262,7 @@ The first two principal components were used to construct Free Energy Landscapes
 
 ---
 
-## Example
+## Example (Histogram-based)
 
 ```bash
 mec-property pca \
@@ -282,6 +283,181 @@ mec-property pca \
 * Free Energy Landscapes
 * FEL Evolution
 * Free Energy Distributions
+
+---
+
+# PCA with Free Energy Landscape using Kernel Density Estimation (PCA-FEL-KDE)
+
+## Description
+
+The PCA-FEL-KDE method provides an alternative approach to construct Free Energy Landscapes using **Kernel Density Estimation (KDE)** instead of histogram binning. This approach offers several advantages:
+
+### Advantages of KDE-based FEL:
+
+1. **Smoother landscapes** - KDE produces continuous, differentiable free energy surfaces
+2. **Reduced binning artifacts** - No arbitrary choice of bin boundaries
+3. **Better sampling of sparse regions** - KDE provides non-zero probability in under-sampled areas
+4. **Bandwidth optimization** - Automatic selection of optimal smoothing parameters (Scott or Silverman rules)
+5. **More accurate for small datasets** - Performs better with limited sampling
+
+### Calculation Method
+
+The free energy is calculated using the following statistical mechanics relationship:
+
+```
+ΔG(PC₁, PC₂) = -RT·ln[ρ(PC₁, PC₂)]
+```
+
+Where:
+- **ΔG**: Free energy (kcal/mol)
+- **R**: Universal gas constant (0.0019872041 kcal·mol⁻¹·K⁻¹)
+- **T**: Temperature (Kelvin)
+- **ρ(PC₁, PC₂)**: Probability density estimated via Gaussian KDE
+
+The probability density is estimated as:
+
+```
+ρ(x) = (1/n) Σ K(x - x_i)
+```
+
+With Gaussian kernel:
+
+```
+K(u) = (1/√(2π))·exp(-u²/2σ²)
+```
+
+### Key Parameters
+
+| Parameter | Description | Default | Effect |
+|-----------|-------------|---------|---------|
+| `--bw_method` | Bandwidth method | "scott" | Controls smoothness (scott, silverman, or float) |
+| `--grid_resolution` | Grid points per dimension | 200 | Resolution of the FEL surface |
+| `--padding` | Padding around data | 0.0 | Extra space around the landscape |
+| `--temperature` | Temperature (K) | 310 | RT factor for energy scaling |
+
+### Examples
+
+#### Basic KDE-based FEL Analysis
+
+```bash
+mec-property pca-fel-kde \
+  --tpr_file wt_rep1_analysis/glycoprotein.tpr \
+  --xtc_file wt_rep1_analysis/md_center_fit.xtc \
+  --temperature 310 \
+  --start_time_ps 10000 \
+  --output PCA_FEL_KDE/wt_rep1
+```
+
+#### Advanced Analysis with Custom Parameters
+
+```bash
+mec-property pca-fel-kde \
+  --tpr_file delta_rep1_analysis/glycoprotein.tpr \
+  --xtc_file delta_rep1_analysis/md_center_fit.xtc \
+  --temperature 310 \
+  --start_time_ps 10000 \
+  --end_time_ps 500000 \
+  --bw_method silverman \
+  --grid_resolution 300 \
+  --padding 0.05 \
+  --xmin -15 --xmax 15 \
+  --ymin -12 --ymax 12 \
+  --time_chosen_ns 30 100 300 450 \
+  --output PCA_FEL_KDE/delta_rep1 \
+  --save_grid \
+  --save_points
+```
+
+#### Customizing Figure Appearance
+
+```bash
+mec-property pca-fel-kde \
+  --tpr_file omicron_rep1_analysis/glycoprotein.tpr \
+  --xtc_file omicron_rep1_analysis/md_center_fit.xtc \
+  --font_size 14 \
+  --cmap viridis \
+  --levels 100 \
+  --figsize 10 8 \
+  --title "Omicron Spike FEL (KDE)" \
+  --show_temperature_in_title \
+  --output PCA_FEL_KDE/omicron_rep1
+```
+
+#### Comparison with Histogram-based Method
+
+```bash
+# Histogram-based (traditional)
+mec-property pca \
+  --tpr_files variant.tpr \
+  --xtc_files variant.xtc \
+  --input_len_chain "fix=A:1273,B:1273,C:1273" \
+  --residue_selection "A=1:1140;B=1:1140;C=1:1140" \
+  --start_time_ps 10000 \
+  --bins 50 \
+  --output PCA_FEL/histogram
+
+# KDE-based (smoother)
+mec-property pca-fel-kde \
+  --tpr_file variant.tpr \
+  --xtc_file variant.xtc \
+  --start_time_ps 10000 \
+  --bw_method scott \
+  --grid_resolution 200 \
+  --output PCA_FEL_KDE/kde
+```
+
+### Understanding Bandwidth Selection
+
+The bandwidth parameter critically affects the FEL smoothness:
+
+```bash
+# Scott's rule (default) - Good for most systems
+--bw_method scott
+
+# Silverman's rule - Slightly smoother
+--bw_method silverman
+
+# Manual bandwidth (0.5) - More detailed, potentially noisier
+--bw_method 0.5
+
+# Manual bandwidth (2.0) - Very smooth, global features only
+--bw_method 2.0
+```
+
+### Output Files
+
+```text
+PCA_FEL_KDE/wt_rep1/
+├── pca_scores.tsv              # PCA scores over time
+├── explained_variance.tsv      # Variance explained by each PC
+├── mean_coordinates.npy        # Mean coordinates for reconstruction
+├── fel_grid_data.tsv           # FEL values on grid (if --save_grid)
+├── fel_point_data.tsv          # FEL values at trajectory points (if --save_points)
+├── FEL_temporal_direction.png  # FEL plot (PNG, high resolution)
+└── FEL_temporal_direction.svg  # FEL plot (SVG, vector format)
+```
+
+### Temporal Analysis Features
+
+The KDE-based method includes temporal visualization options:
+
+```bash
+mec-property pca-fel-kde \
+  --tpr_file variant.tpr \
+  --xtc_file variant.xtc \
+  --time_chosen_ns 30 100 300 450 \
+  --num_arrows 50 \
+  --show_arrows \
+  --show_markers \
+  --start_label "Initial (10 ns)" \
+  --end_label "Final (500 ns)" \
+  --output PCA_FEL_KDE/temporal_analysis
+```
+
+This generates:
+- **Temporal arrows** showing the direction of conformational evolution
+- **Time markers** with annotations at specified frames
+- **Start/end points** clearly labeled on the landscape
 
 ---
 
@@ -440,4 +616,4 @@ MIT License
 <div align="center">
 
 ### If this project helps your research, consider starring the repository.
-
+</div>
