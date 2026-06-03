@@ -42,6 +42,7 @@ setup(
     package_data={
         'mechanical_properties': [
             'bin/*', 
+            'examples/*',
             'bin/*.sh',
             'scripts/*.py',
             'scripts/pca_fel_kde.py',

@@ -1,4 +1,4 @@
-recursive-include carb_param_automated_martini3/scripts *.py
-recursive-include carb_param_automated_martini3/bin *.sh
-recursive-include carb_param_automated_martini3/data *.json
+recursive-include mechanical_properties/scripts *.py
+recursive-include mechanical_properties/bin *.sh
+recursive-include mechanical_properties/examples *
 include README.md LICENSE

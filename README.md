@@ -20,6 +20,8 @@
 
 **Mechanical Properties Analysis Toolkit** is a Python package designed for the automated extraction of structural, dynamical, and mechanical properties from Molecular Dynamics (MD) simulations.
 
+The package contains examples of Spike protein (WT, Delta and Omicron) MD trajectories with time steps kept each 50 ns (from 0 to 500 ns) (2 replicates each).
+
 The toolkit was developed for the analysis of large biomolecular systems, including:
 
 * Viral glycoproteins
