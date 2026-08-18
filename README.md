@@ -1,6 +1,6 @@
-# Mec_Property: Mechanical Properties Analysis Toolkit for molecular dynamics analysis of all-atom and coarse-grained models
+# Mec_Property: Mechanical Properties Analysis Toolkit for molecular dynamics analysis
 
-## This program is in test phase. 
+## Observation: this tool is in test phase. 
 
 <div align="center">
 
