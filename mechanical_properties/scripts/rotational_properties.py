@@ -445,7 +445,7 @@ def process_replica(args_tuple):
     return outfile
 
 # ==============================
-# FUNÇÕES DE PLOTAGEM
+# Plotting functions
 # ==============================
 
 class RotationalPlotter:
@@ -1194,21 +1194,6 @@ Angular MSD Results:
     plotter.plot_distributions()
     plotter.plot_diffusion_summary()
     plotter.plot_combined()
-
-    print("\n[SUCCESS] All done.")
-    print(f"\nOutput structure:")
-    print(f"  {args.output_dir}/")
-    print(f"    ├── TSV/")
-    print(f"    │   ├── rep*_timeseries.tsv")
-    print(f"    │   ├── summary.tsv")
-    print(f"    │   ├── tukey_all_parameters.tsv")
-    print(f"    │   └── diffusion_summary.tsv")
-    print(f"    ├── FIGURES/")
-    print(f"    │   ├── TIME_SERIES/")
-    print(f"    │   ├── PROB_DISTR/")
-    print(f"    │   ├── DIFFUSION/ (angular_msd.png, angular_msd_rep*.png, diffusion_summary.png)")
-    print(f"    │   ├── COMBINED/ (rotational_combined_*.png/svg)")
-    print(f"    └── report.txt")
 
 if __name__ == "__main__":
     main()

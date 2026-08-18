@@ -1,4 +1,6 @@
-# Mechanical Properties Analysis Toolkit
+# Mec_Property: Mechanical Properties Analysis Toolkit for molecular dynamics analysis of all-atom and coarse-grained models
+
+## This program is in test phase. 
 
 <div align="center">
 
@@ -582,13 +584,8 @@ Any trajectory compatible with **MDAnalysis** can be analyzed.
 
 If you use this software in published work, please cite:
 
-```text
-Anacleto Silva de Souza
-Cristiane Rodrigues Guzzo
-Siewert-Jan Marrink
-
-Mechanical Properties Analysis Toolkit for Molecular Dynamics Simulations
-
+```
+Anacleto Silva de Souza, Cristiane Rodrigues Guzzo, Siewert-Jan Marrink, Mechanical Properties Analysis Toolkit for Molecular Dynamics Simulations, 2026.
 https://github.com/anacletosouza/mechanical_properties
 ```
 
@@ -597,13 +594,6 @@ https://github.com/anacletosouza/mechanical_properties
 # Authors
 
 **Anacleto Silva de Souza**
-University of São Paulo (USP) and University of Groningen (UG)
-
-**Cristiane Rodrigues Guzzo**
-University of São Paulo (USP)
-
-**Siewert-Jan Marrink**
-University of Groningen (UG)
 
 [anacletosilvadesouza@usp.br](mailto:anacletosilvadesouza@usp.br)
 

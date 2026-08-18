@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """
-Setup script for mechanical properties analysis package
+Setup script for mechanical properties analysis package.
+
+Mec_Property: Mechanical Properties Analysis Toolkit for molecular dynamics analysis of all-atom and coarse-grained models
 """
 
 from setuptools import setup, find_packages
@@ -19,7 +21,7 @@ setup(
     version="1.0.0",
     author="Anacleto Silva de Souza",
     author_email="anacletosilvadesouza@usp.br",
-    description="Mechanical properties analysis for molecular dynamics trajectories",
+    description="Mec_Property: Mechanical Properties Analysis Toolkit for molecular dynamics analysis of all-atom and coarse-grained models",
     long_description=long_description,
     long_description_content_type="text/markdown",
     url="https://github.com/anacletosouza/mechanical_properties",
@@ -70,7 +72,7 @@ setup(
         "Topic :: Scientific/Engineering :: Chemistry",
         "Topic :: Scientific/Engineering :: Physics",
     ],
-    # Additional dependencies that might be needed for specific analyses
+    
     extras_require={
         'pca': ['scikit-learn>=1.0.0', 'scipy>=1.7.0'],
         'rotation': ['numpy>=1.21.0', 'scipy>=1.7.0'],
