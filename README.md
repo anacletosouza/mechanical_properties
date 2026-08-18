@@ -601,11 +601,4 @@ https://github.com/anacletosouza/mechanical_properties
 
 # License
 
-MIT License
-
----
-
-<div align="center">
-
-### If this project helps your research, consider starring the repository.
-</div>
+MIT License - see LICENSE file for details. This tool was supported by São Paulo Research Foundation (FAPESP) 2023/18211-0 and 2025/05583-1.
