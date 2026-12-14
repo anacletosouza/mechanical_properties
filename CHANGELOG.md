@@ -2,6 +2,64 @@
 
 All notable changes to Mec_Property are recorded here.
 
+## [1.2.0]
+
+### Figures
+
+- Every figure shows values on their own microscopic unit (ns, rad/ns,
+  kDa·nm²/ns, J/mol, pN·nm, µs⁻¹, Å, degrees), never divided by the mean, by
+  k<sub>B</sub>T or by ħ. The "⟨X⟩⁻¹" axes and the reference line at 1 of the
+  1.0.x figures are gone, and so are the `_norm` file names.
+- No power of ten on any axis: tick labels are plain decimals with as many
+  digits as the tick spacing needs, and the "1e−2"/"×10⁴" offset text is off.
+- Distributions are smoothed histograms in **frames per bin** of a stated width
+  (the area under each curve is that replica's number of frames), on one x range
+  shared by every replica. `--normalize` draws probability densities instead.
+- Colour-blind-safe palette (Okabe & Ito 2008): blue, vermillion, black and
+  reddish purple for the first four series, then sky blue, orange, bluish green
+  and yellow. These four are the set of distinct hues that stays most apart
+  under simulated deuteranopia, protanopia and tritanopia (Machado et al. 2009).
+  Each series also has its own line style (and each bar its own hatch), so the
+  figures read in greyscale too. RMSD, RMSF and DCCM use the same palette; the
+  DCCM map is blue–white–vermillion, centred on 0.
+- The fitted line of the angular MSD is drawn only over the lags the fit used
+  (it was drawn over 30 lags while the fit used 8).
+- Each figure title starts with the system: `--label`, by default the last
+  folders of `--output_dir` (e.g. `WT · theta1_vTM_v1`).
+- `angle` now also draws the angular velocity of v1 and v2.
+
+### Output files
+
+- `angle`: rotational energies of v1 and v2 are in **J/mol** again (a 1.1.x
+  edit had moved them to kJ/mol, where the values were about 0.0002).
+  `summary.tsv` gains SD columns and the torque: `v*_E_sd_J_mol`,
+  `v*_L_mod_sd_kDa_nm2_ns`, `v*_omega_mod_sd_rad_ns`, `v*_tau_mean_pN_nm`,
+  `v*_tau_sd_pN_nm`.
+- `rotation`: `summary.tsv` gains `tau_sd_pN_nm` and `precession_angle_sd_deg`;
+  `report.txt` gains the per-replica means ± SD.
+- New: `TSV/angular_msd_v1.tsv`, `TSV/angular_msd_v2.tsv` (`angle`) and
+  `TSV/angular_msd.tsv` (`rotation`), the MSD curves behind the figures.
+- Reports write every value as a plain decimal.
+
+### Fixed
+
+- `v1_v2_angles.py` did not run: a stray line of Markdown ("```[cite: 1]") had
+  been pasted at its end.
+- `D_rot_ns` in the `angle` diffusion summary was D·10⁹ instead of D·10⁻⁹
+  (1.2 × 10¹⁵ instead of 0.0012 ns⁻¹). `D_rot_mus` was right.
+- The first frame of a replica has no previous frame, so its rotational values
+  are a placeholder 0. It is now left out of the means, the torque (where it
+  produced a spurious spike) and the figures. Angles are unaffected.
+- The inertia tensor and the masses were computed atom by atom in Python at every
+  frame, which made `rotation` on a full system impractically slow. Both are now
+  vectorised and the masses are read once; the results are unchanged.
+- The stale `build/` folder and `egg-info` are removed from the source tree, so
+  that a reinstall cannot pick up old scripts.
+
+### Added
+
+- `mec-property --version`.
+
 ## [1.1.0]
 
 ### Changed — output files are not backward compatible

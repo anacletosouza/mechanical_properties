@@ -1,7 +1,5 @@
 # Mec_Property: Mechanical Properties Analysis Toolkit for molecular dynamics analysis
 
-## Observation: this tool is in test phase.
-
 <div align="center">
 
 ![Python](https://img.shields.io/badge/Python-3.10+-blue.svg)

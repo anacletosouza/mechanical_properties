@@ -12,8 +12,18 @@ from scipy import stats
 from scipy.signal import savgol_filter
 from scipy.optimize import curve_fit
 from pathlib import Path
+import sys
 import warnings
 warnings.filterwarnings('ignore', category=UserWarning)
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import matplotlib.ticker  # noqa: E402
+from _plain_axes import (plain_axes, common_range, bin_width_for,  # noqa: E402
+                         distribution_curve, distribution_ylabel, fmt_plain,
+                         drop_initial_zero, inertia_tensor, series_style,
+                         setup_rc, style_axes, plot_timeseries, plot_distribution,
+                         add_mean, figure_legend, finish, plot_msd, write_msd_tsv,
+                         fit_window)
 
 # ==============================
 # CONSTANTES SI
@@ -64,11 +74,17 @@ element_masses = {
 }
 
 def get_masses(ag):
-    m = ag.masses.copy()
-    for i, atom in enumerate(ag):
-        if m[i] == 0 or np.isnan(m[i]):
+    """Atomic masses in amu; atoms without a mass in the topology get the
+    mass of their element. Only those atoms are visited one by one."""
+    m = np.asarray(ag.masses, dtype=float).copy()
+    missing = np.where((m == 0) | np.isnan(m))[0]
+    for i in missing:
+        atom = ag[int(i)]
+        try:
             el = atom.element.strip() if atom.element else atom.name[0]
-            m[i] = element_masses.get(el, 12.0)
+        except Exception:
+            el = atom.name[0]
+        m[i] = element_masses.get(el, 12.0)
     return m
 
 # ==============================
@@ -128,11 +144,7 @@ def compute_rotational(pos, prev_pos, masses, dt_ps):
     L_atoms = np.cross(r, masses[:, None] * v)
     L = np.sum(L_atoms, axis=0)
 
-    I = np.zeros((3,3))
-    for i in range(len(masses)):
-        ri = r[i]
-        mi = masses[i]
-        I += mi * (np.dot(ri,ri)*np.eye(3) - np.outer(ri,ri))
+    I = inertia_tensor(r, masses)
 
     omega = np.linalg.lstsq(I, L, rcond=None)[0]
     E = 0.5 * np.dot(L, omega)
@@ -270,7 +282,7 @@ def fit_diffusion_from_msd(lags_ps, msd, dt_ps, df_rot=6):
     t_seconds = lags_ps * PS_TO_S
     
     # Use initial linear regime (first 20-30% of data)
-    n_fit = max(5, min(len(t_seconds) // 5, 30))
+    n_fit = fit_window(len(t_seconds))
     
     def linear_model(t, D):
         return df_rot * D * t
@@ -381,6 +393,7 @@ def compute_rotational_diffusion_from_trajectory(tpr_file, xtc_file, start_ps, e
         'tau_c_err_ns': ((D_err / (scaling_factor * D_rot ** 2)) * 1e9)
                         if D_rot > 0 else float('nan'),
         'r_squared': r2,
+        'n_fit': fit_window(len(lags_ps)),
         'lags_ps': lags_ps,
         'msd': msd,
         'msd_std': msd_std,
@@ -446,6 +459,7 @@ def process_replica(args_tuple):
         writer.writerow(header)
 
         prev_pos = None
+        masses = get_masses(system)   # constant along the trajectory
 
         for ts in tqdm(u.trajectory, desc=f"Replica {rep_id}", position=rep_id, leave=False):
 
@@ -459,7 +473,6 @@ def process_replica(args_tuple):
                 break
 
             pos = system.positions.copy()
-            masses = get_masses(system)
 
             if prev_pos is None:
                 L = np.zeros(3)
@@ -506,518 +519,197 @@ def process_replica(args_tuple):
 # ==============================
 
 class RotationalPlotter:
-    def __init__(self, output_dir, results_data):
+    """Figures of the global rotational analysis.
+
+    Values are drawn as written to the TSV files, on their microscopic units
+    (no normalisation by the mean, kB*T or hbar), with plain tick labels and
+    no power of ten. Distributions are frames per bin unless --normalize is
+    given. Replicas take the Okabe-Ito palette and one line style each.
+    """
+
+    QUANTITIES = [('E_rot', 'Rotational energy', 'J/mol'),
+                  ('L_mod', 'Angular momentum', 'kDa·nm²/ns'),
+                  ('omega_mod', 'Angular velocity', 'rad/ns'),
+                  ('tau_mod', 'Torque', 'pN·nm'),
+                  ('precession_angle_deg', 'Precession angle', '°')]
+
+    def __init__(self, output_dir, results_data, label=""):
         self.output_dir = Path(output_dir)
         self.results_data = results_data
-        
+        self.label = label
+
         self.tsv_dir = self.output_dir / "TSV"
         self.figures_dir = self.output_dir / "FIGURES"
         self.timeseries_dir = self.figures_dir / "TIME_SERIES"
         self.prob_distr_dir = self.figures_dir / "PROB_DISTR"
         self.diffusion_dir = self.figures_dir / "DIFFUSION"
-        self.angular_dir = self.figures_dir / "ANGULAR_VELOCITY"
         self.combined_dir = self.figures_dir / "COMBINED"
-        
-        self.timeseries_dir.mkdir(parents=True, exist_ok=True)
-        self.prob_distr_dir.mkdir(parents=True, exist_ok=True)
-        self.diffusion_dir.mkdir(parents=True, exist_ok=True)
-        self.angular_dir.mkdir(parents=True, exist_ok=True)
-        self.combined_dir.mkdir(parents=True, exist_ok=True)
-        
-        # Set global font sizes
-        plt.rcParams['font.size'] = 16
-        plt.rcParams['axes.labelsize'] = 16
-        plt.rcParams['axes.titlesize'] = 16
-        plt.rcParams['xtick.labelsize'] = 16
-        plt.rcParams['ytick.labelsize'] = 16
-        plt.rcParams['legend.fontsize'] = 14
-    
-    def _convert_units(self, var, values):
-        """Convert SI units to publication-friendly units"""
-        if var.startswith('omega_'):
-            return values, 'rad/ns'
-        elif var in ('E_rot', 'E_rot_over_kT'):
-            return values, 'J/mol'
-        elif var == 'tau_mod':
-            return values, 'pN·nm'
-        elif var.startswith('L_'):
-            return values, 'kDa·nm²/ns'
-        elif var == 'precession_angle_deg':
-            return values, 'degrees'
-        return values, ''
-    
-    def _global_range(self, var, pad=0.02):
-        """Common axis range for a variable across every replica."""
-        lo, hi = np.inf, -np.inf
-        for data in self.results_data.values():
-            if var in data:
-                v = np.asarray(data[var]['values'], dtype=float)
-                v = v[np.isfinite(v)]
-                if v.size:
-                    lo = min(lo, float(v.min()))
-                    hi = max(hi, float(v.max()))
-        if not np.isfinite(lo) or not np.isfinite(hi) or hi <= lo:
-            return 0.0, 1.0
-        span = hi - lo
-        return lo - pad * span, hi + pad * span
+        for d in (self.timeseries_dir, self.prob_distr_dir,
+                  self.diffusion_dir, self.combined_dir):
+            d.mkdir(parents=True, exist_ok=True)
+        setup_rc()
 
-    def _calculate_histogram_peak(self, values, bins=100):
-        """Calculate histogram peak height for proper density scaling"""
-        hist, bin_edges = np.histogram(values, bins=bins, density=True)
-        return np.max(hist)
-    
-    def _setup_publication_plot(self, fig, ax):
-        """Setup publication-ready plot parameters"""
-        # Remove grids
-        ax.grid(False)
-        
-        # Set tick parameters
-        ax.tick_params(axis='both', which='major', labelsize=16, width=1.5, length=8)
-        ax.tick_params(axis='both', which='minor', labelsize=14, width=1, length=4)
-        
-        # Set spine width
-        for spine in ax.spines.values():
-            spine.set_linewidth(1.5)
-        
-        # Use plain formatting
-        ax.yaxis.set_major_formatter(ScalarFormatter(useOffset=False))
-        ax.xaxis.set_major_formatter(ScalarFormatter(useOffset=False))
-    
-    def _setup_probability_axis_from_histogram(self, ax, values, replica_name, var_name):
-        """Setup probability density axis based on histogram peak"""
-        # Calculate histogram peak for this specific replica and variable
-        hist_peak = self._calculate_histogram_peak(values)
-        
-        # Set y-limit to 1.2 times the peak
-        ax.set_ylim(0, hist_peak * 1.2)
-        
-        # Format y-axis
-        ax.yaxis.set_major_formatter(ScalarFormatter(useOffset=False))
-        ax.ticklabel_format(style='plain', axis='y', useOffset=False)
-    
+    def _title(self, text):
+        return f"{self.label} · {text}" if self.label else text
+
+    def _paths(self, folder, stem):
+        return [folder / f"{stem}.{ext}" for ext in ('png', 'svg')]
+
+    def _series(self, var):
+        out = []
+        for rep, data in self.results_data.items():
+            if var not in data:
+                continue
+            t = np.asarray(data[var]['times'], dtype=float)          # ns
+            v = np.asarray(data[var]['values'], dtype=float)
+            t, v = drop_initial_zero(t, v)
+            out.append((rep, t, v))
+        return out
+
     def debug_data_quality(self):
-        """Debug function to check data quality before plotting"""
-        print("\n" + "="*60)
+        print("\n" + "=" * 60)
         print("DATA QUALITY DIAGNOSTIC")
-        print("="*60)
-        
-        for replica, data in self.results_data.items():
-            print(f"\n{replica}:")
-            
-            # Check E_rot
-            if 'E_rot' in data:
-                e_vals = data['E_rot']['values']
-                e_kbt = e_vals
-                print(f"  E_rot: min={np.min(e_kbt):.6f}, max={np.max(e_kbt):.6f}, mean={np.mean(e_kbt):.6f}")
-            
-            # Check L_mod
-            if 'L_mod' in data:
-                l_vals = data['L_mod']['values']
-                l_reported = l_vals
-                print(f"  L_mod: min={np.min(l_reported):.6f}, max={np.max(l_reported):.6f}, mean={np.mean(l_reported):.6f}")
-            
-            # Check omega_mod
-            if 'omega_mod' in data:
-                w_vals = data['omega_mod']['values']
-                w_ns = w_vals
-                print(f"  omega_mod: min={np.min(w_ns):.6f}, max={np.max(w_ns):.6f}, mean={np.mean(w_ns):.6f}")
-    
-    def plot_time_series(self):
-        """Generate time series plots"""
-        print("\n" + "="*60)
-        print("Generating Time Series Plots")
-        print("="*60)
-        
-        # Run debug first
-        self.debug_data_quality()
-        
-        colors = plt.cm.Blues(np.linspace(0.4, 0.9, len(self.results_data)))
-        
-        # E_rot in kBT
-        fig, ax = plt.subplots(figsize=(12, 6))
-        self._setup_publication_plot(fig, ax)
-        
-        for idx, (replica, data) in enumerate(self.results_data.items()):
-            if 'E_rot' in data:
-                times_ns = data['E_rot']['times']
-                values_kbt = data['E_rot']['values']
-                ax.plot(times_ns, values_kbt, label=replica, 
-                        color=colors[idx], linewidth=1.5, alpha=0.7)
-        
-        ax.set_xlabel('Time (ns)', fontsize=16, fontweight='bold')
-        ax.set_ylabel('Rotational Energy (J/mol)', fontsize=16, fontweight='bold')
-        ax.set_title('Rotational Energy Time Series', fontsize=16, fontweight='bold')
-        ax.legend(loc='best', fontsize=14, frameon=False)
-        
-        plt.tight_layout()
-        for fmt in ['png', 'svg']:
-            plt.savefig(self.timeseries_dir / f'rotational_energy_timeseries.{fmt}', dpi=500)
-        plt.close()
-        
-        # L_mod
-        fig, ax = plt.subplots(figsize=(12, 6))
-        self._setup_publication_plot(fig, ax)
-        
-        for idx, (replica, data) in enumerate(self.results_data.items()):
-            if 'L_mod' in data:
-                times_ns = data['L_mod']['times']
-                values_reported = data['L_mod']['values']
-                ax.plot(times_ns, values_reported, label=replica, 
-                       color=colors[idx], linewidth=1.5, alpha=0.7)
-        
-        ax.set_xlabel('Time (ns)', fontsize=16, fontweight='bold')
-        ax.set_ylabel('Angular Momentum (kDa·nm²/ns)', fontsize=16, fontweight='bold')
-        ax.set_title('Total Angular Momentum', fontsize=16, fontweight='bold')
-        ax.legend(loc='best', fontsize=14, frameon=False)
-        plt.tight_layout()
-        for fmt in ['png', 'svg']:
-            plt.savefig(self.timeseries_dir / f'rotational_L_mod_timeseries.{fmt}', dpi=500)
-        plt.close()
-        
-        # omega_mod
-        fig, ax = plt.subplots(figsize=(12, 6))
-        self._setup_publication_plot(fig, ax)
-        
-        for idx, (replica, data) in enumerate(self.results_data.items()):
-            if 'omega_mod' in data:
-                times_ns = data['omega_mod']['times']
-                values_ns = data['omega_mod']['values']
-                ax.plot(times_ns, values_ns, label=replica, 
-                       color=colors[idx], linewidth=1.5, alpha=0.7)
-        
-        ax.set_xlabel('Time (ns)', fontsize=16, fontweight='bold')
-        ax.set_ylabel('Angular Velocity (rad/ns)', fontsize=16, fontweight='bold')
-        ax.set_title('Angular Velocity Magnitude', fontsize=16, fontweight='bold')
-        ax.legend(loc='best', fontsize=14, frameon=False)
-        plt.tight_layout()
-        for fmt in ['png', 'svg']:
-            plt.savefig(self.timeseries_dir / f'rotational_omega_mod_timeseries.{fmt}', dpi=500)
-        plt.close()
-    
-    def plot_angular_msd(self):
-        """Generate angular MSD plots for diffusion analysis"""
-        print("\n" + "="*60)
-        print("Generating Angular MSD Plots")
-        print("="*60)
-        
-        colors = plt.cm.Blues(np.linspace(0.4, 0.9, len(self.results_data)))
-        
-        fig, ax = plt.subplots(figsize=(10, 8))
-        self._setup_publication_plot(fig, ax)
-        
-        for idx, (replica, data) in enumerate(self.results_data.items()):
-            if 'diffusion' in data:
-                diff = data['diffusion']
-                lags_ps = diff['lags_ps']
-                msd = diff['msd']
-                msd_std = diff['msd_std']
-                D_rot = diff['D_rot']
-                r2 = diff['r_squared']
-                dof_name = diff.get('dof_name', '3 DOF')
-                scaling_factor = diff.get('scaling_factor', 6)
-                
-                # Plot MSD with error bands
-                lags_ns = lags_ps / 1000
-                ax.errorbar(lags_ns, msd, yerr=msd_std, 
-                           color=colors[idx], linewidth=2, capsize=3,
-                           label=f"{replica} ({dof_name}, D={D_rot/1e6:.2f} μs⁻¹, R²={r2:.3f})")
-                
-                # Plot fit line
-                t_sec = lags_ps[:min(30, len(lags_ps))] * PS_TO_S
-                fit_line = scaling_factor * D_rot * t_sec
-                ax.plot(lags_ns[:min(30, len(lags_ns))], fit_line, 
-                       '--', color=colors[idx], alpha=0.5, linewidth=1.5)
-        
-        ax.set_xlabel('Lag Time (ns)', fontsize=16, fontweight='bold')
-        ax.set_ylabel('⟨θ²(t)⟩ (rad²)', fontsize=16, fontweight='bold')
-        ax.set_title('Angular Mean Square Displacement', fontsize=16, fontweight='bold')
-        ax.legend(loc='best', fontsize=14, frameon=False)
-        ax.set_xlim(0, None)
-        ax.set_ylim(0, None)
-        
-        plt.tight_layout()
-        for fmt in ['png', 'svg']:
-            plt.savefig(self.diffusion_dir / f'angular_msd.{fmt}', dpi=500)
-        plt.close()
-    
-    def plot_angular_msd_individual(self):
-        """Generate individual angular MSD plots for each replica"""
-        print("\n" + "="*60)
-        print("Generating Individual Angular MSD Plots")
-        print("="*60)
+        print("=" * 60)
+        for rep in self.results_data:
+            print(f"\n{rep}:")
+            for var, name, unit in self.QUANTITIES[:3]:
+                s = [v for r, _, v in self._series(var) if r == rep]
+                if s:
+                    v = s[0]
+                    print(f"  {var}: min={fmt_plain(np.min(v))}, max={fmt_plain(np.max(v))}, "
+                          f"mean={fmt_plain(np.mean(v))} {unit}")
 
-        for replica, data in self.results_data.items():
+    def plot_all(self):
+        print("\n" + "=" * 60)
+        print("Generating time series, distribution and combined plots")
+        print("=" * 60)
+        self.debug_data_quality()
+        for var, name, unit in self.QUANTITIES:
+            series = self._series(var)
+            if not series:
+                continue
+            ylabel = f"{name} ({unit})"
+            title = self._title(f"whole system — {name.lower()}")
+            stem = f"rotational_{var}"
+
+            fig, ax = plt.subplots(figsize=(10, 5.5))
+            plot_timeseries(ax, series, ylabel)
+            figure_legend(fig, ax)
+            finish(fig, title, self._paths(self.timeseries_dir, f"{stem}_timeseries"))
+
+            fig, ax = plt.subplots(figsize=(8, 5.5))
+            m = plot_distribution(ax, [(r, v) for r, _, v in series], name, unit, NORMALIZE)
+            add_mean(ax, m, unit)
+            figure_legend(fig, ax)
+            finish(fig, title, self._paths(self.prob_distr_dir, f"{stem}_distribution"))
+
+            fig, (a1, a2) = plt.subplots(1, 2, figsize=(14, 6))
+            plot_timeseries(a1, series, ylabel)
+            a1.set_title("Time series")
+            m = plot_distribution(a2, [(r, v) for r, _, v in series], name, unit, NORMALIZE)
+            a2.set_title("Distribution")
+            add_mean(a2, m, unit)
+            figure_legend(fig, a2)
+            finish(fig, title, self._paths(self.combined_dir, f"rotational_combined_{var}"))
+
+    def _msd_entries(self):
+        entries, k, dof = [], 6, '3 DOF'
+        for rep, data in self.results_data.items():
             if 'diffusion' not in data:
                 continue
+            d = data['diffusion']
+            k = d.get('scaling_factor', 6)
+            dof = d.get('dof_name', dof)
+            n_fit = d.get('n_fit', fit_window(len(d['lags_ps'])))
+            entries.append(dict(
+                label=rep, lags_ns=d['lags_ps'] / 1000.0, msd=d['msd'],
+                msd_err=d['msd_std'], fit_ns=d['lags_ps'][:n_fit] / 1000.0,
+                fit_values=k * d['D_rot'] * d['lags_ps'][:n_fit] * PS_TO_S,
+                D_mus=d['D_rot_mus'], r2=d['r_squared']))
+        return entries, k, dof
 
-            diff = data['diffusion']
-            lags_ns = diff['lags_ps'] / 1000
-            msd = diff['msd']
-            msd_std = diff['msd_std']
-            D_rot = diff['D_rot']
-            r2 = diff['r_squared']
-            dof_name = diff.get('dof_name', '3 DOF')
-            scaling_factor = diff.get('scaling_factor', 6)
+    def plot_angular_msd(self):
+        print("\n" + "=" * 60)
+        print("Generating Angular MSD Plots")
+        print("=" * 60)
+        entries, k, dof = self._msd_entries()
+        if not entries:
+            return
+        write_msd_tsv(self.tsv_dir / "angular_msd.tsv", entries)
+        fig, ax = plt.subplots(figsize=(9, 6.5))
+        plot_msd(ax, entries, k=k)
+        finish(fig, self._title(f"whole system — angular MSD ({dof})"),
+               self._paths(self.diffusion_dir, "angular_msd"))
 
-            fig, ax = plt.subplots(figsize=(6, 5))
-            self._setup_publication_plot(fig, ax)
+    def plot_angular_msd_individual(self):
+        entries, k, dof = self._msd_entries()
+        for i, e in enumerate(entries):
+            fig, ax = plt.subplots(figsize=(7, 5.5))
+            c, ls = series_style(i)
+            ax.errorbar(e['lags_ns'], e['msd'], yerr=e['msd_err'], color=c, ls=ls,
+                        lw=1.8, capsize=2, elinewidth=0.9, label="angular MSD")
+            ax.plot(e['fit_ns'], e['fit_values'], color='white', lw=4.6, zorder=5)
+            ax.plot(e['fit_ns'], e['fit_values'], color='0.3', ls=(0, (1, 1)), lw=2.6,
+                    zorder=6, label=f"linear fit, ⟨θ²⟩ = {k}·D·t")
+            ax.set_xlim(0, None)
+            ax.set_ylim(0, None)
+            ax.set_xlabel("Lag time (ns)")
+            ax.set_ylabel("⟨θ²(t)⟩ (rad²)")
+            style_axes(ax)
+            ax.legend(loc="upper left", handlelength=3)
+            finish(fig, self._title(f"{e['label']} — D = {fmt_plain(e['D_mus'])} µs⁻¹, "
+                                    f"R² = {e['r2']:.2f} ({dof})"),
+                   self._paths(self.diffusion_dir, f"angular_msd_{e['label']}"))
 
-            ax.errorbar(lags_ns, msd, yerr=msd_std,
-                       color='black', linewidth=1.5,
-                       marker='o', markersize=3, capsize=2)
-
-            # Fit inicial
-            n_fit = min(30, len(lags_ns))
-            t_sec = diff['lags_ps'][:n_fit] * PS_TO_S
-            fit_line = scaling_factor * D_rot * t_sec
-
-            ax.plot(lags_ns[:n_fit], fit_line,
-                   '--', color='red', linewidth=1)
-
-            ax.set_xlabel('Δt (ns)', fontsize=16, fontweight='bold')
-            ax.set_ylabel('MSD (rad²)', fontsize=16, fontweight='bold')
-            ax.set_title(f'{replica} ({dof_name})\nD = {D_rot/1e6:.2f} μs⁻¹, R² = {r2:.3f}', fontsize=14)
-
-            plt.tight_layout()
-
-            for fmt in ['png', 'svg']:
-                plt.savefig(self.diffusion_dir / f'angular_msd_{replica}.{fmt}', dpi=500)
-
-            plt.close()
-    
     def plot_distributions(self):
-        """Generate probability distribution plots with histogram-based scaling"""
-        print("\n" + "="*60)
-        print("Generating Distribution Plots")
-        print("="*60)
-        
-        colors = plt.cm.Blues(np.linspace(0.4, 0.9, len(self.results_data)))
-        
-        variables = ['E_rot', 'L_mod', 'omega_mod', 'tau_mod', 'precession_angle_deg']
-        titles = {
-            'E_rot': 'Rotational Energy',
-            'L_mod': 'Angular Momentum',
-            'omega_mod': 'Angular Velocity',
-            'tau_mod': 'Torque',
-            'precession_angle_deg': 'Precession Angle'
-        }
-        
-        for var in variables:
-            fig, ax = plt.subplots(figsize=(10, 6))
-            self._setup_publication_plot(fig, ax)
-            
-            has_data = False
-            
-            # Store histogram peaks for each replica to find global max
-            peak_heights = []
-            
-            for replica, data in self.results_data.items():
-                if var in data:
-                    values_raw = data[var]['values'].copy()
-                    
-                    # Convert units for distribution
-                    if var == 'E_rot':
-                        values = values_raw
-                        unit = 'J/mol'
-                    elif var == 'L_mod':
-                        values = values_raw
-                        unit = 'kDa·nm²/ns'
-                    elif var == 'omega_mod':
-                        values = values_raw
-                        unit = 'rad/ns'
-                    elif var == 'tau_mod':
-                        values = values_raw
-                        unit = 'pN·nm'
-                    elif var == 'precession_angle_deg':
-                        values = values_raw
-                        unit = 'degrees'
-                    else:
-                        values = values_raw
-                        unit = ''
-                    
-                    if len(values) > 10:
-                        # KDE on the common range of every replica, scaled by the
-                        # number of frames: the curves are NOT normalised, so the
-                        # area under each one is its own number of observations
-                        # and the replicas can be compared directly.
-                        lo, hi = self._global_range(var)
-                        x_range = np.linspace(lo, hi, 500)
-                        kde = stats.gaussian_kde(values)
-                        y = kde(x_range) * (len(values) if not NORMALIZE else 1.0)
-                        peak_heights.append(np.max(y))
+        """Kept for compatibility: distributions are drawn by plot_all()."""
+        return
 
-                        ax.plot(x_range, y, color=colors[list(self.results_data.keys()).index(replica)],
-                               linewidth=2.5, label=replica)
-                        has_data = True
-            
-            if not has_data:
-                plt.close()
-                continue
-            
-            # common scale for every replica of this variable
-            lo, hi = self._global_range(var)
-            ax.set_xlim(lo, hi)
-            if peak_heights:
-                ax.set_ylim(0, max(peak_heights) * 1.05)
+    def plot_time_series(self):
+        """Kept for compatibility: time series are drawn by plot_all()."""
+        self.plot_all()
 
-            ax.set_xlabel(f'{titles[var]} ({unit})', fontsize=16, fontweight='bold')
-            ax.set_ylabel('Probability Density' if NORMALIZE else 'Counts',
-                          fontsize=16, fontweight='bold')
-            ax.set_title(f'{titles[var]} Distribution', fontsize=16, fontweight='bold')
-            ax.legend(loc='best', fontsize=14, frameon=False)
-            
-            # Use plain formatting for y-axis
-            ax.yaxis.set_major_formatter(ScalarFormatter(useOffset=False))
-            ax.ticklabel_format(style='plain', axis='y', useOffset=False)
-            
-            plt.tight_layout()
-            for fmt in ['png', 'svg']:
-                plt.savefig(self.prob_distr_dir / f'rotational_{var}_distribution.{fmt}', dpi=500)
-            plt.close()
-    
+    def plot_combined(self):
+        """Kept for compatibility: combined plots are drawn by plot_all()."""
+        return
+
     def plot_diffusion_summary(self):
-        """Plot diffusion coefficients summary"""
-        print("\n" + "="*60)
+        print("\n" + "=" * 60)
         print("Generating Diffusion Summary Plot")
-        print("="*60)
-        
-        replicas = []
-        D_vals = []
-        D_errors = []
-        dof_labels = []
-        
+        print("=" * 60)
+        reps, D, E, tau, tau_e, dof, k = [], [], [], [], [], '3 DOF', 6
         for rep, data in self.results_data.items():
             if 'diffusion' in data:
-                replicas.append(rep)
-                D_vals.append(data['diffusion']['D_rot_mus'])
-                D_errors.append(data['diffusion']['D_rot_err_mus'])
-                dof_labels.append(data['diffusion'].get('dof_name', '3 DOF'))
-        
-        if not replicas:
+                d = data['diffusion']
+                reps.append(rep)
+                D.append(d['D_rot_mus'])
+                E.append(d['D_rot_err_mus'])
+                tau.append(d.get('tau_c_ns', np.nan))
+                tau_e.append(d.get('tau_c_err_ns', 0.0))
+                dof = d.get('dof_name', dof)
+                k = d.get('scaling_factor', k)
+        if not reps:
             return
-        
-        x = np.arange(len(replicas))
-        width = 0.6
-        
-        fig, ax = plt.subplots(figsize=(10, 6))
-        self._setup_publication_plot(fig, ax)
-        
-        bars = ax.bar(x, D_vals, width, yerr=D_errors, capsize=5,
-                     color=plt.cm.Blues(np.linspace(0.5, 0.8, len(replicas))),
-                     edgecolor='black', linewidth=1.5)
-        
-        ax.set_xlabel('Replica', fontsize=16, fontweight='bold')
-        ax.set_ylabel('Rotational Diffusion Coefficient (μs⁻¹)', fontsize=16, fontweight='bold')
-        ax.set_title(f'Rotational Diffusion Coefficients from Angular MSD\n({dof_labels[0] if dof_labels else "3 DOF"})', fontsize=16, fontweight='bold')
-        ax.set_xticks(x)
-        ax.set_xticklabels(replicas, fontsize=16)
-        
-        plt.tight_layout()
-        for fmt in ['png', 'svg']:
-            plt.savefig(self.diffusion_dir / f'diffusion_summary.{fmt}', dpi=500)
-        plt.close()
-    
-    def plot_combined(self):
-        """Generate combined time series + distribution plots"""
-        print("\n" + "="*60)
-        print("Generating Combined Plots")
-        print("="*60)
-        
-        key_quantities = [('E_rot', 'Rotational Energy', 'J/mol'), 
-                          ('L_mod', 'Angular Momentum', 'kDa·nm²/ns'),
-                          ('omega_mod', 'Angular Velocity', 'rad/ns')]
-        
-        colors = plt.cm.Blues(np.linspace(0.4, 0.9, len(self.results_data)))
-        
-        for var, title, default_unit in key_quantities:
-            fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
-            self._setup_publication_plot(fig, ax1)
-            self._setup_publication_plot(fig, ax2)
-            
-            has_data = False
-            peak_heights = []
-            
-            # Time series plot
-            for idx, (replica, data) in enumerate(self.results_data.items()):
-                if var in data:
-                    times_ns = data[var]['times']
-                    
-                    # Convert values appropriately
-                    if var == 'E_rot':
-                        values_converted = data[var]['values']
-                        unit = 'J/mol'
-                    elif var == 'L_mod':
-                        values_converted = data[var]['values']
-                        unit = 'kDa·nm²/ns'
-                    elif var == 'omega_mod':
-                        values_converted = data[var]['values']
-                        unit = 'rad/ns'
-                    else:
-                        values_converted, unit = self._convert_units(var, data[var]['values'])
-                    
-                    ax1.plot(times_ns, values_converted, label=replica, 
-                            color=colors[idx], linewidth=1.5, alpha=0.7)
-                    has_data = True
-            
-            if not has_data:
-                plt.close()
-                continue
-            
-            ax1.set_xlabel('Time (ns)', fontsize=16, fontweight='bold')
-            ax1.set_ylabel(f'{title} ({unit})', fontsize=16, fontweight='bold')
-            ax1.set_title('Time Series', fontsize=16, fontweight='bold')
-            ax1.legend(loc='best', fontsize=14, frameon=False)
-            
-            # Distribution plot
-            for idx, (replica, data) in enumerate(self.results_data.items()):
-                if var in data:
-                    values_raw = data[var]['values'].copy()
-                    
-                    # Convert for distribution
-                    if var == 'E_rot':
-                        values = values_raw
-                        unit = 'J/mol'
-                    elif var == 'L_mod':
-                        values = values_raw
-                        unit = 'kDa·nm²/ns'
-                    elif var == 'omega_mod':
-                        values = values_raw
-                        unit = 'rad/ns'
-                    else:
-                        values = values_raw
-                        unit = default_unit
-                    
-                    if len(values) > 10:
-                        lo, hi = self._global_range(var)
-                        x_range = np.linspace(lo, hi, 500)
-                        kde = stats.gaussian_kde(values)
-                        y = kde(x_range) * (len(values) if not NORMALIZE else 1.0)
-                        peak_heights.append(np.max(y))
-                        
-                        ax2.plot(x_range, y, label=replica, 
-                                color=colors[idx], linewidth=2.5)
-            
-            lo, hi = self._global_range(var)
-            ax2.set_xlim(lo, hi)
-            if peak_heights:
-                ax2.set_ylim(0, max(peak_heights) * 1.05)
-            
-            ax2.set_xlabel(f'{title} ({unit})', fontsize=16, fontweight='bold')
-            ax2.set_ylabel('Probability Density' if NORMALIZE else 'Counts',
-                           fontsize=16, fontweight='bold')
-            ax2.set_title('Distribution', fontsize=16, fontweight='bold')
-            ax2.legend(loc='best', fontsize=14, frameon=False)
-            
-            # Use plain formatting for y-axis
-            ax2.yaxis.set_major_formatter(ScalarFormatter(useOffset=False))
-            ax2.ticklabel_format(style='plain', axis='y', useOffset=False)
-            
-            plt.suptitle(f'{title} Analysis', fontsize=16, fontweight='bold')
-            plt.tight_layout()
-            
-            for fmt in ['png', 'svg']:
-                plt.savefig(self.combined_dir / f'rotational_combined_{var}.{fmt}', dpi=500)
-            plt.close()
+        x = np.arange(len(reps))
+        colors = [series_style(i)[0] for i in range(len(reps))]
+        hatches = [None, '//', 'xx', '..', '\\\\', '++', 'oo', '--']
+        fig, (a1, a2) = plt.subplots(1, 2, figsize=(13, 5.5))
+        for a, vals, errs, ylab in ((a1, D, E, "Rotational diffusion coefficient (µs⁻¹)"),
+                                    (a2, tau, tau_e, "Rotational correlation time τc (ns)")):
+            bars = a.bar(x, vals, 0.6, yerr=errs, capsize=4, color=colors,
+                         edgecolor='black', linewidth=1.0)
+            for b, h in zip(bars, hatches):
+                if h:
+                    b.set_hatch(h)
+            a.set_ylabel(ylab)
+            a.set_xlabel("Replica")
+            style_axes(a)
+            a.xaxis.set_major_locator(matplotlib.ticker.FixedLocator(x))
+            a.xaxis.set_major_formatter(matplotlib.ticker.FixedFormatter(reps))
+        a1.set_title("Error bars: standard error of the fit")
+        a2.set_title(f"τc = 1/({k}·D)")
+        finish(fig, self._title(f"whole system — rotational diffusion ({dof})"),
+               self._paths(self.diffusion_dir, "diffusion_summary"))
 
 # ==============================
 # MAIN
@@ -1057,7 +749,13 @@ def main():
                              "estimate the rotational diffusion coefficient "
                              "(default: 20).")
 
+    parser.add_argument("--label", default=None,
+                        help="Text that opens every figure title (default: the "
+                             "last folder of --output_dir, e.g. 'wt')")
+
     args = parser.parse_args()
+    if args.label is None:
+        args.label = Path(os.path.abspath(args.output_dir)).name
 
     global NORMALIZE
     NORMALIZE = args.normalize
@@ -1106,6 +804,13 @@ def main():
                 'values': data[col]
             }
         
+        # a run that starts at t = 0 has no previous frame for its first row,
+        # whose rotational quantities are then a placeholder 0: leave it out
+        if len(data) > 1 and data["L_mod_kDa_nm2_ns"][0] == 0:
+            data = data[1:]
+            for col in data.dtype.names:
+                results_data[replica_name][col] = {'times': data["time_ns"],
+                                                   'values': data[col]}
         times = data["time_ns"]
         tau_x, tau_y, tau_z, tau_mod = compute_torque(
             times, data["Lx_kDa_nm2_ns"], data["Ly_kDa_nm2_ns"], data["Lz_kDa_nm2_ns"])
@@ -1137,7 +842,9 @@ def main():
             "omega_mod_mean_rad_ns": np.mean(data["omega_mod_rad_ns"]),
             "omega_mod_sd_rad_ns": np.std(data["omega_mod_rad_ns"]),
             "tau_mean_pN_nm": np.mean(tau_mod),
-            "precession_angle_mean_deg": np.mean(theta_deg)
+            "tau_sd_pN_nm": np.std(tau_mod),
+            "precession_angle_mean_deg": np.mean(theta_deg),
+            "precession_angle_sd_deg": np.std(theta_deg)
         })
 
     summary_file = os.path.join(args.output_dir, "TSV", "summary.tsv")
@@ -1279,10 +986,23 @@ Angular MSD Results:
     for row in diffusion_summary:
         report += f"\n{row['replica']}:\n"
         report += f"  {row['dof_name']}\n"
-        report += f"  D_rot = {row['D_rot_mus']:.3f} ± {row['D_rot_error_mus']:.3f} μs⁻¹\n"
-        report += f"  τ_c = {row['tau_c_ns']:.1f} ± {row['tau_c_error_ns']:.1f} ns\n"
+        report += f"  D_rot = {fmt_plain(row['D_rot_mus'])} ± {fmt_plain(row['D_rot_error_mus'])} μs⁻¹\n"
+        report += f"  τ_c = {fmt_plain(row['tau_c_ns'])} ± {fmt_plain(row['tau_c_error_ns'])} ns\n"
         report += f"  R² (fit quality) = {row['r_squared']:.4f}\n"
         report += f"  dt = {row['dt_ns']:.3f} ns, frames = {row['n_frames']}\n"
+
+    report += "\nPer-replica means ± SD (summary.tsv):\n"
+    report += "=" * 40 + "\n"
+    for row in summary_rows:
+        report += f"\n{row['replica']}:\n"
+        report += f"  E_rot = {fmt_plain(row['E_mean_J_mol'])} ± {fmt_plain(row['E_sd_J_mol'])} J/mol\n"
+        report += (f"  |L| = {fmt_plain(row['L_mod_mean_kDa_nm2_ns'])} ± "
+                   f"{fmt_plain(row['L_mod_sd_kDa_nm2_ns'])} kDa·nm²/ns\n")
+        report += (f"  |ω| = {fmt_plain(row['omega_mod_mean_rad_ns'])} ± "
+                   f"{fmt_plain(row['omega_mod_sd_rad_ns'])} rad/ns\n")
+        report += f"  |τ| = {fmt_plain(row['tau_mean_pN_nm'])} ± {fmt_plain(row['tau_sd_pN_nm'])} pN·nm\n"
+        report += (f"  precession angle = {fmt_plain(row['precession_angle_mean_deg'])} ± "
+                   f"{fmt_plain(row['precession_angle_sd_deg'])} °\n")
 
     report += "\nTukey HSD Results (Multiple comparisons):\n"
     report += "=" * 40 + "\n"
@@ -1302,13 +1022,11 @@ Angular MSD Results:
     # GENERATE FIGURES
     # ==============================
     
-    plotter = RotationalPlotter(args.output_dir, results_data)
-    plotter.plot_time_series()
+    plotter = RotationalPlotter(args.output_dir, results_data, label=args.label)
+    plotter.plot_all()
     plotter.plot_angular_msd()
     plotter.plot_angular_msd_individual()
-    plotter.plot_distributions()
     plotter.plot_diffusion_summary()
-    plotter.plot_combined()
 
 if __name__ == "__main__":
     main()

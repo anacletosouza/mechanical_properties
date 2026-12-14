@@ -263,7 +263,8 @@ usage: mec-property rotation [-h] --tpr_files TPR_FILES [TPR_FILES ...]
                              --start_time_ps START_TIME_PS 
                              --end_time_ps END_TIME_PS 
                              [--df_rot {1,2,3}] 
-                             [--output_dir OUTPUT_DIR]
+                             [--output_dir OUTPUT_DIR] [--selection SEL]
+                             [--label LABEL] [--normalize]
 
 Rotational Properties Analysis for MD Trajectories
 
@@ -289,6 +290,11 @@ Options:
                         ⟨θ²⟩ = 6·D_rot·t (3 DOF, df_rot=3)
   --output_dir OUTPUT_DIR
                         Output directory for results (default: rotational_analysis)
+  --selection SEL       MDAnalysis selection for every property (default: all)
+  --label LABEL         Text that opens every figure title
+                        (default: the last folder of --output_dir)
+  --normalize           Draw distributions as probability densities (area = 1).
+                        By default they are frames per bin of the stated width.
 
 Examples:
   # Basic analysis with default 3 DOF
@@ -390,6 +396,11 @@ Examples:
     print(help_text)
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] in ['--version', '-V']:
+        from mechanical_properties import __version__
+        print(f"mec-property {__version__}")
+        sys.exit(0)
+
     # Check if no arguments or just --help
     if len(sys.argv) == 1 or sys.argv[1] in ['--help', '-h']:
         print_general_help()

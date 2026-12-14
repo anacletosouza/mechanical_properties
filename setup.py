@@ -18,7 +18,7 @@ with open("requirements.txt", "r", encoding="utf-8") as f:
 
 setup(
     name="mechanical_properties",
-    version="1.1.0",
+    version="1.2.0",
     author="Anacleto Silva de Souza",
     author_email="anacletosilvadesouza@usp.br",
     description="Mec_Property: Mechanical Properties Analysis Toolkit for molecular dynamics analysis of all-atom and coarse-grained models",
@@ -54,6 +54,7 @@ setup(
             'scripts/dccm.py',
             'scripts/pca_fel.py',
             'scripts/v1_v2_angles.py',
+            'scripts/_plain_axes.py',
         ],
     },
     include_package_data=True,

@@ -12,6 +12,10 @@ import warnings
 warnings.filterwarnings('ignore')
 
 import matplotlib.pyplot as plt
+
+import os as _os
+sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from _plain_axes import series_style, OKABE_ITO, PlainFormatter  # noqa: E402
 from matplotlib.ticker import AutoMinorLocator
 from scipy import stats
 
@@ -421,7 +425,7 @@ class RMSFAnalyzer:
                 if len(chain_data_list) > 1:
                     fig, ax = plt.subplots(figsize=(14, 6))
                     
-                    colors = plt.cm.tab10(np.linspace(0, 1, len(chain_data_list)))
+                    colors = [series_style(i)[0] for i in range(len(chain_data_list))]
                     
                     for idx, data in enumerate(chain_data_list):
                         local_resid = data['local_resid']
@@ -429,7 +433,7 @@ class RMSFAnalyzer:
                         chain = data['chain']
                         
                         ax.plot(local_resid, rmsf_values, 
-                               label=f'Chain {chain}', color=colors[idx],
+                               label=f'Chain {chain}', color=colors[idx], ls=series_style(idx)[1],
                                linewidth=1.5, alpha=0.7,
                                marker='o', markersize=3, markevery=max(1, len(local_resid)//50))
                     
@@ -538,14 +542,14 @@ class RMSFAnalyzer:
                 chain, domain_name = key.split('_', 1)
                 
                 fig, ax = plt.subplots(figsize=(14, 6))
-                colors = plt.cm.tab10(np.linspace(0, 1, len(sim_data_dict)))
+                colors = [series_style(i)[0] for i in range(len(sim_data_dict))]
                 
                 for idx, (sim, data) in enumerate(sim_data_dict.items()):
                     local_resid = data['local_resid']
                     rmsf_values = data['rmsf_Angstrom']
                     
                     ax.plot(local_resid, rmsf_values, 
-                           label=sim, color=colors[idx],
+                           label=sim, color=colors[idx], ls=series_style(idx)[1],
                            linewidth=1.5, alpha=0.7,
                            marker='o', markersize=3, markevery=max(1, len(local_resid)//50))
                 
@@ -656,8 +660,8 @@ class RMSFAnalyzer:
                 chain = data['chain']
                 domain_name = data['domain']
                 
-                axes[idx].plot(local_resid, rmsf_values, linewidth=2, color='blue')
-                axes[idx].fill_between(local_resid, 0, rmsf_values, alpha=0.2, color='blue')
+                axes[idx].plot(local_resid, rmsf_values, linewidth=2, color=OKABE_ITO[0])
+                axes[idx].fill_between(local_resid, 0, rmsf_values, alpha=0.2, color=OKABE_ITO[0])
                 axes[idx].set_xlabel(f'Residue Number (Chain {chain})', fontsize=16)
                 axes[idx].xaxis.set_major_locator(plt.MaxNLocator(integer=True))
                 axes[idx].yaxis.set_major_locator(plt.MaxNLocator(integer=True))
@@ -687,7 +691,7 @@ class RMSFAnalyzer:
         for sim_data in self.per_residue_data.values():
             all_domains.update(sim_data.keys())
         
-        colors = plt.cm.tab10(np.linspace(0, 1, len(self.per_residue_data)))
+        colors = [series_style(i)[0] for i in range(len(self.per_residue_data))]
         
         for domain in sorted(all_domains):
             fig, ax = plt.subplots(figsize=(14, 6))
@@ -700,7 +704,7 @@ class RMSFAnalyzer:
                     rmsf_values = data['rmsf_Angstrom']
                     
                     ax.plot(local_resid, rmsf_values, 
-                           label=sim, color=colors[idx], 
+                           label=sim, color=colors[idx], ls=series_style(idx)[1], 
                            linewidth=1.5, alpha=0.7,
                            marker='o', markersize=3, markevery=max(1, len(local_resid)//50))
                     has_data = True

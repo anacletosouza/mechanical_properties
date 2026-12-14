@@ -16,6 +16,13 @@ import warnings
 warnings.filterwarnings('ignore')
 
 import matplotlib.pyplot as plt
+
+import os as _os
+sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from _plain_axes import series_style, OKABE_ITO, PlainFormatter  # noqa: E402
+
+# Distributions are drawn as frames per bin of this width (not normalised).
+RMSD_BIN_A = 0.1
 from matplotlib.ticker import AutoMinorLocator
 from scipy import stats
 
@@ -392,7 +399,7 @@ class RMSDAnalyzer:
         for sim_data in self.results.values():
             all_regions.update(sim_data.keys())
         
-        colors = plt.cm.tab10(np.linspace(0, 1, len(self.results)))
+        colors = [series_style(i)[0] for i in range(len(self.results))]
         
         for region in sorted(all_regions):
             fig, ax = plt.subplots(figsize=(12, 6))
@@ -403,7 +410,7 @@ class RMSDAnalyzer:
                     times_ns = sim_data[region][0] / 1000
                     rmsd_values = sim_data[region][1]
                     ax.plot(times_ns, rmsd_values, 
-                           label=sim, color=colors[idx], 
+                           label=sim, color=colors[idx], ls=series_style(idx)[1], 
                            linewidth=1.5, alpha=0.7)
                     has_data = True
             
@@ -445,7 +452,7 @@ class RMSDAnalyzer:
             else:
                 axes = axes.flatten()
             
-            region_colors = plt.cm.Set2(np.linspace(0, 1, n_regions))
+            region_colors = [series_style(i)[0] for i in range(n_regions)]
             
             for idx, (region, (times, rmsd_values)) in enumerate(sim_data.items()):
                 times_ns = times / 1000
@@ -487,7 +494,7 @@ class RMSDAnalyzer:
         for sim_data in self.results.values():
             all_regions.update(sim_data.keys())
         
-        colors = plt.cm.tab10(np.linspace(0, 1, len(self.results)))
+        colors = [series_style(i)[0] for i in range(len(self.results))]
         
         for region in sorted(all_regions):
             fig, ax = plt.subplots(figsize=(10, 6))
@@ -499,16 +506,15 @@ class RMSDAnalyzer:
                     if len(rmsd_values) > 1:
                         kde = stats.gaussian_kde(rmsd_values)
                         x_range = np.linspace(rmsd_values.min(), rmsd_values.max(), 200)
-                        density = kde(x_range)
-                        ax.plot(x_range, density, label=sim, color=colors[idx], linewidth=2)
-                        ax.fill_between(x_range, density, alpha=0.2, color=colors[idx])
+                        density = kde(x_range) * len(rmsd_values) * RMSD_BIN_A  # frames per bin, not normalised
+                        ax.plot(x_range, density, label=sim, color=colors[idx], ls=series_style(idx)[1], linewidth=2)
                         has_data = True
             
             if not has_data:
                 continue
                 
             ax.set_xlabel('RMSD (Å)', fontsize=16, fontweight='bold')
-            ax.set_ylabel('Probability Density', fontsize=16, fontweight='bold')
+            ax.set_ylabel(f'Frames per bin ({RMSD_BIN_A} Å)', fontsize=16, fontweight='bold')
             ax.tick_params(axis='both', labelsize=16)
             ax.set_title(f'RMSD Distribution - {region}', fontsize=16, fontweight='bold')
             ax.xaxis.set_major_locator(plt.MaxNLocator(integer=True))
@@ -540,17 +546,17 @@ class RMSDAnalyzer:
             else:
                 axes = axes.flatten()
             
-            region_colors = plt.cm.Set2(np.linspace(0, 1, n_regions))
+            region_colors = [series_style(i)[0] for i in range(n_regions)]
             
             for idx, (region, (_, rmsd_values)) in enumerate(sim_data.items()):
                 if len(rmsd_values) > 1:
                     kde = stats.gaussian_kde(rmsd_values)
                     x_range = np.linspace(rmsd_values.min(), rmsd_values.max(), 200)
-                    density = kde(x_range)
+                    density = kde(x_range) * len(rmsd_values) * RMSD_BIN_A  # frames per bin, not normalised
                     axes[idx].plot(x_range, density, color=region_colors[idx], linewidth=2)
                     axes[idx].fill_between(x_range, density, alpha=0.2, color=region_colors[idx])
                 axes[idx].set_xlabel('RMSD (Å)', fontsize=16)
-                axes[idx].set_ylabel('Probability Density', fontsize=16)
+                axes[idx].set_ylabel(f'Frames per bin ({RMSD_BIN_A} Å)', fontsize=16)
                 axes[idx].tick_params(axis='both', labelsize=16)
                 axes[idx].xaxis.set_major_locator(plt.MaxNLocator(integer=True))
                 axes[idx].yaxis.set_major_locator(plt.MaxNLocator(integer=True))
@@ -584,7 +590,7 @@ class RMSDAnalyzer:
         for sim_data in self.results.values():
             all_regions.update(sim_data.keys())
         
-        colors = plt.cm.tab10(np.linspace(0, 1, len(self.results)))
+        colors = [series_style(i)[0] for i in range(len(self.results))]
         
         for region in sorted(all_regions):
             fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
@@ -596,7 +602,7 @@ class RMSDAnalyzer:
                     times_ns = sim_data[region][0] / 1000
                     rmsd_values = sim_data[region][1]
                     ax1.plot(times_ns, rmsd_values, 
-                            label=sim, color=colors[idx], 
+                            label=sim, color=colors[idx], ls=series_style(idx)[1], 
                             linewidth=1.5, alpha=0.7)
                     has_data = True
             
@@ -621,12 +627,11 @@ class RMSDAnalyzer:
                     if len(rmsd_values) > 1:
                         kde = stats.gaussian_kde(rmsd_values)
                         x_range = np.linspace(rmsd_values.min(), rmsd_values.max(), 200)
-                        density = kde(x_range)
-                        ax2.plot(x_range, density, label=sim, color=colors[idx], linewidth=2)
-                        ax2.fill_between(x_range, density, alpha=0.2, color=colors[idx])
-            
+                        density = kde(x_range) * len(rmsd_values) * RMSD_BIN_A  # frames per bin, not normalised
+                        ax2.plot(x_range, density, label=sim, color=colors[idx], ls=series_style(idx)[1], linewidth=2)
+                        
             ax2.set_xlabel('RMSD (Å)', fontsize=16, fontweight='bold')
-            ax2.set_ylabel('Probability Density', fontsize=16, fontweight='bold')
+            ax2.set_ylabel(f'Frames per bin ({RMSD_BIN_A} Å)', fontsize=16, fontweight='bold')
             ax2.set_title(f'Distribution - {region}', fontsize=16, fontweight='bold')
             ax2.tick_params(axis='both', labelsize=16)
             ax2.xaxis.set_major_locator(plt.MaxNLocator(integer=True))

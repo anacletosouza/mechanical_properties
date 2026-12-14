@@ -13,6 +13,10 @@ import sys
 import re
 import warnings
 import matplotlib.pyplot as plt
+
+import os as _os
+sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from _plain_axes import series_style, OKABE_ITO, PlainFormatter  # noqa: E402
 from pathlib import Path
 from collections import defaultdict
 import pickle
@@ -833,7 +837,7 @@ class CorrelationAnalyzer:
         # Create custom colormap
         from matplotlib.colors import LinearSegmentedColormap
         cmap = LinearSegmentedColormap.from_list("blue_white_red", 
-                                                  ["blue", "lightblue", "white", "lightcoral", "red"])
+                                                  ["#0072B2", "#9CC9E6", "#FFFFFF", "#F2B38F", "#D55E00"])
         
         im = ax.imshow(correlation_matrix, cmap=cmap, vmin=-1, vmax=1, aspect='auto')
         
@@ -898,11 +902,11 @@ class CorrelationAnalyzer:
             colors = []
             for residue in data['residues']:
                 if residue.startswith('A:'):
-                    colors.append('blue')
+                    colors.append(OKABE_ITO[0])
                 elif residue.startswith('B:'):
-                    colors.append('green')
+                    colors.append(OKABE_ITO[1])
                 elif residue.startswith('C:'):
-                    colors.append('red')
+                    colors.append(OKABE_ITO[3])
                 else:
                     colors.append('gray')
             
@@ -916,9 +920,9 @@ class CorrelationAnalyzer:
             # Add legend for chains
             from matplotlib.patches import Patch
             legend_elements = [
-                Patch(facecolor='blue', alpha=0.7, label='Chain A'),
-                Patch(facecolor='green', alpha=0.7, label='Chain B'),
-                Patch(facecolor='red', alpha=0.7, label='Chain C')
+                Patch(facecolor=OKABE_ITO[0], alpha=0.7, label='Chain A'),
+                Patch(facecolor=OKABE_ITO[1], alpha=0.7, label='Chain B'),
+                Patch(facecolor=OKABE_ITO[3], alpha=0.7, label='Chain C')
             ]
             ax.legend(handles=legend_elements, loc='upper right', fontsize=12)
             
