@@ -20,7 +20,7 @@
 
 **Mechanical Properties Analysis Toolkit** (`mec-property` v1.2.0+) is a Python package designed for the automated extraction of structural, dynamical, and mechanical properties from Molecular Dynamics (MD) simulations.
 
-The package contains examples of Spike protein (WT, Delta and Omicron) MD trajectories from 0 to 500 ns (**4 independent replicates** each).
+The package was developed for, and is demonstrated on, MD trajectories of the SARS-CoV-2 Spike glycoprotein (WT, Delta and Omicron) from 0 to 500 ns, **4 independent replicas** each. The trajectories themselves are not distributed with the code: they are deposited at Zenodo under DOI [10.5281/zenodo.20379415](https://doi.org/10.5281/zenodo.20379415), and every command below is written against that layout.
 
 The toolkit was developed for the analysis of large biomolecular systems, including:
 
@@ -453,23 +453,6 @@ mec-property rotation \
 
 ---
 
-# Batch Reproduction Script (`run_mecproperty.sh`)
-
-A complete bash workflow (`run_mecproperty.sh`) is provided to regenerate all figures and summary tables across all 4 replicas of WT, Delta, and Omicron:
-
-```bash
-# Run core analyses (Angles, Rotational Dynamics, RMSD, and Angle Scatter plots)
-bash run_mecproperty.sh
-
-# Also run optional analyses (RMSF, DCCM, and per-replica PCA-FEL-KDE)
-RUN_EXTRA=1 bash run_mecproperty.sh
-
-# Custom root path, output directory, or probability density normalization
-NORMALIZE=1 bash run_mecproperty.sh /path/to/root mecprop_figures
-```
-
----
-
 # Output Structure
 
 ```text
@@ -497,6 +480,18 @@ mecprop_figures/
 └── RMSD/
     └── <variant>/
 ```
+
+---
+
+# Data
+
+The trajectories analysed with this package are deposited at Zenodo:
+
+**DOI [10.5281/zenodo.20379415](https://doi.org/10.5281/zenodo.20379415)**
+
+The deposit holds, for each of WT, Delta and Omicron, four independent 500 ns replicas as
+`<variant>/<variant>_rep<n>_analysis/`, each with the reference topology `fit_ref.tpr` and the
+trajectory `md_center_fit.xtc` used by every command above.
 
 ---
 
