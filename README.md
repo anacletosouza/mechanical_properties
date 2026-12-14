@@ -532,6 +532,14 @@ https://github.com/anacletosouza/mechanical_properties
 
 [anacletosilvadesouza@usp.br](mailto:anacletosilvadesouza@usp.br)
 
+**Cristiane Rodrigues Guzzo**
+
+[crisguzzo@usp.br](mailto:crisguzzo@usp.br)
+
+**Siewert-Jan Marrink**
+
+[s.j.marrink@rug.nl](mailto:s.j.marrink@rug.nl)
+
 ---
 
 # License
@@ -568,7 +576,7 @@ Note that the reported rotational energy is $\frac{1}{2} L\cdot\omega$ evaluated
 
 By default every rotational property is computed over the whole system contained in the trajectory (`--selection all`), glycans included.
 
-> **Check this default against your system.** `all` means every atom the trajectory holds, which for a membrane-embedded protein includes the bilayer, and for an unstripped trajectory the solvent and ions as well. Angular momentum, rotational energy, torque and the rotational diffusion coefficient are then dominated by whatever carries most of the moment of inertia, which is usually not the molecule of interest: a $220 \times 220\text{ \AA}$ lipid patch contributes an order of magnitude more than the protein embedded in it. Pass an explicit `--selection` whenever the trajectory contains anything besides the molecule being analysed.
+> **Check this default against your system.** `all` means every atom the trajectory holds, which for a membrane-embedded protein includes the bilayer, and for an unstripped trajectory the solvent and ions as well. Angular momentum, rotational energy, torque and the rotational diffusion coefficient are then dominated by whatever carries most of the moment of inertia, which is usually not the molecule of interest: an area lipid patch contributes an order of magnitude more than the protein embedded in it. Pass an explicit `--selection` whenever the trajectory contains anything besides the molecule being analysed.
 
 To restrict the analysis to the protein only, use either of:
 
@@ -592,11 +600,3 @@ The residue names present in a given system can be listed with:
 python -c "import MDAnalysis as mda, numpy as np; \
 u = mda.Universe('fit_ref.tpr'); print(np.unique(u.atoms.resnames))"
 ```
-
----
-
-# Input Files
-
-The topology must contain the same atoms as the trajectory. For the glycoprotein-only processed trajectories (`md_center_fit.xtc`), the corresponding stripped topology is `fit_ref.tpr` (and **not** the full solvated/membrane `md.tpr` containing ~1.5 million atoms).
-
-The rotational diffusion coefficient is estimated from the angular mean square displacement and needs a trajectory with enough incremental rotations; the minimum is set by `--min_frames` (default 20).
