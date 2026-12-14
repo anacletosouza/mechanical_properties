@@ -85,7 +85,6 @@ cd mechanical_properties
 Install the dependencies and the package in editable mode (requires version `1.2.0` or later):
 
 ```bash
-rm -rf build *.egg-info
 python -m pip install -e .
 ```
 
@@ -564,11 +563,9 @@ Every quantity is computed internally in SI units, but everything written to dis
 
 The column names of every TSV carry the unit explicitly (`time_ns`, `L_mod_kDa_nm2_ns`, `omega_mod_rad_ns`, `E_rot_J_mol`).
 
-`kDa`, `nm` and `ns` form one consistent system, so angular momentum, angular velocity and rotational energy are all expressed on it: $1\text{ kDa}\cdot\text{nm}^2/\text{ns} = 1.66053906660 \times 10^{-33}\text{ kg}\cdot\text{m}^2/\text{s}$. Rotational energy is reported in $\text{J/mol}$ rather than in $\text{kDa}\cdot\text{nm}^2/\text{ns}^2$ so that it can be read directly against $RT = 2577\text{ J/mol}$ at $310\text{ K}$. No quantity is normalised by $k_BT$ or by $\hbar$.
+`kDa`, `nm` and `ns` form one consistent system, so angular momentum, angular velocity and rotational energy are all expressed on it: $1\text{ kDa}\cdot\text{nm}^2/\text{ns} = 1.66053906660 \times 10^{-33}\text{ kg}\cdot\text{m}^2/\text{s}$. Rotational energy is reported in $\text{J/mol}$ rather than in $\text{kDa}\cdot\text{nm}^2/\text{ns}^2$ so that it can be read directly against $RT = 2577\text{ J/mol}$ at $310\text{ K}$.
 
 Note that the reported rotational energy is $\frac{1}{2} L\cdot\omega$ evaluated from the finite difference between consecutive frames. It therefore measures the coherent rotation over one frame interval, not the equipartition value, and for a large solvated assembly sampled every few hundred picoseconds it is expected to be orders of magnitude below $RT$.
-
-> **Versions before 1.1.0.** Angular momentum was written in units of $\hbar$ and rotational energy in units of $k_BT$. In `v1_v2_angles.py` the per-vector quantities were moreover computed without converting ångström to metres and amu to kilograms, so the angular momentum and rotational energy in `*_timeseries.tsv` and `summary.tsv` were off from SI by a factor of about $1.7 \times 10^{-47}$ before that normalisation was applied. Angular velocity, the angles and the rotational diffusion coefficient were unaffected, because the ångström and amu factors cancel in $I^{-1}L$. Files written by an earlier version cannot be compared with files written by this one.
 
 ---
 
