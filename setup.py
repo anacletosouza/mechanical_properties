@@ -18,7 +18,7 @@ with open("requirements.txt", "r", encoding="utf-8") as f:
 
 setup(
     name="mechanical_properties",
-    version="1.0.0",
+    version="1.1.0",
     author="Anacleto Silva de Souza",
     author_email="anacletosilvadesouza@usp.br",
     description="Mec_Property: Mechanical Properties Analysis Toolkit for molecular dynamics analysis of all-atom and coarse-grained models",

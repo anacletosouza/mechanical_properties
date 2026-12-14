@@ -22,10 +22,37 @@ warnings.filterwarnings('ignore', category=UserWarning)
 ANGSTROM_TO_M = 1e-10
 PS_TO_S = 1e-12
 AMU_TO_KG = 1.66053906660e-27
+# ------------------------------------------------------------------
+# Unit policy
+# ------------------------------------------------------------------
+# Everything is computed internally in SI units, but every number
+# written to disk or drawn in a figure is expressed on the microscopic
+# scales normally used for biomolecular systems, so that no reported
+# value needs a power of ten:
+#
+#   time                ns
+#   angular velocity    rad/ns
+#   angular momentum    kDa*nm^2/ns
+#   rotational energy   J/mol
+#   torque              pN*nm
+#   rotational diff.    1/us
+#   correlation time    ns
+# ------------------------------------------------------------------
+# Distributions are plotted without normalisation by default: each KDE is
+# scaled by its own number of observations, and every panel of a given
+# variable shares the same axis range (see --normalize).
+NORMALIZE = False
+
 KB = 1.380649e-23  # Boltzmann constant (J/K)
 TEMP_K = 310  # Temperature in Kelvin
 KB_T = KB * TEMP_K  # Thermal energy in Joules
 HBAR = 1.054571817e-34  # Reduced Planck constant (J·s)
+
+# Reporting scales. Nothing is normalised by kB*T or by hbar: each quantity is
+# converted to a unit on which the number itself is of order 0.01 to 1000.
+KDA_NM2_PER_NS = 1.66053906660e-33    # 1 kDa*nm^2/ns   in kg*m^2/s
+KDA_NM2_PER_NS2 = 1.66053906660e-24   # 1 kDa*nm^2/ns^2 in N*m
+AVOGADRO = 6.02214076e23              # J -> J/mol
 
 # ==============================
 # MASSAS
@@ -116,13 +143,15 @@ def compute_rotational(pos, prev_pos, masses, dt_ps):
 # DERIVED QUANTITIES (GLOBAL)
 # ==============================
 
-def compute_torque(times, Lx, Ly, Lz):
-    """Compute torque as dL/dt"""
-    dt_s = np.mean(np.diff(times)) * 1e-12
+def compute_torque(times_ns, Lx, Ly, Lz):
+    """Torque dL/dt from L in kDa*nm^2/ns and time in ns, returned in pN*nm."""
+    dt_ns = np.mean(np.diff(times_ns))
+    # (kDa*nm^2/ns^2) -> N*m -> pN*nm
+    TO_PN_NM = KDA_NM2_PER_NS2 * 1e21
     if len(Lx) > 2:
-        tau_x = np.gradient(Lx, dt_s)
-        tau_y = np.gradient(Ly, dt_s)
-        tau_z = np.gradient(Lz, dt_s)
+        tau_x = np.gradient(Lx, dt_ns) * TO_PN_NM
+        tau_y = np.gradient(Ly, dt_ns) * TO_PN_NM
+        tau_z = np.gradient(Lz, dt_ns) * TO_PN_NM
         tau_mod = np.sqrt(tau_x**2 + tau_y**2 + tau_z**2)
         return tau_x, tau_y, tau_z, tau_mod
     return np.zeros_like(Lx), np.zeros_like(Ly), np.zeros_like(Lz), np.zeros_like(Lx)
@@ -261,7 +290,9 @@ def fit_diffusion_from_msd(lags_ps, msd, dt_ps, df_rot=6):
     except:
         return 0.0, 0.0, 0.0
 
-def compute_rotational_diffusion_from_trajectory(tpr_file, xtc_file, start_ps, end_ps, df_rot=6):
+def compute_rotational_diffusion_from_trajectory(tpr_file, xtc_file, start_ps, end_ps,
+                                                 df_rot=6, selection="all",
+                                                 min_frames=20):
     """
     Compute rotational diffusion coefficient from MD trajectory using angular MSD
     
@@ -302,9 +333,10 @@ def compute_rotational_diffusion_from_trajectory(tpr_file, xtc_file, start_ps, e
         raise ValueError(f"Time window {start_ps}-{end_ps} ps not found")
     
     # Use protein backbone for rotation calculation
-    sel = u.select_atoms("protein and name CA")
+    base = u.select_atoms(selection)
+    sel = base.select_atoms("name CA")
     if len(sel) < 10:
-        sel = u.select_atoms("protein")
+        sel = base
         print(f"  Warning: Using all protein atoms for {os.path.basename(tpr_file)}")
     
     # Compute incremental rotations
@@ -326,8 +358,12 @@ def compute_rotational_diffusion_from_trajectory(tpr_file, xtc_file, start_ps, e
     print(f"  Computed {len(rotations)} incremental rotations (dt={dt_ps:.1f} ps)")
     print(f"  Using {dof_name} (⟨θ²⟩ = {scaling_factor}·D_rot·t)")
     
-    if len(rotations) < 100:
-        raise ValueError(f"Not enough frames: {len(rotations)}")
+    if len(rotations) < min_frames:
+        print(f"  WARNING: only {len(rotations)} incremental rotations "
+              f"(minimum: {min_frames}). The rotational diffusion coefficient "
+              f"will not be estimated for this replica; save the trajectory with "
+              f"a smaller time step, or lower --min_frames at your own risk.")
+        return None
     
     # Compute angular MSD with specified degrees of freedom
     max_lag_ps = min(20000, len(rotations) * dt_ps / 4)  # Max 20 ns or 1/4 of trajectory
@@ -339,8 +375,11 @@ def compute_rotational_diffusion_from_trajectory(tpr_file, xtc_file, start_ps, e
     return {
         'D_rot': D_rot,
         'D_rot_error': D_err,
-        'D_rot_mus': D_rot / 1e6,  # Convert to μs⁻¹
-        'D_rot_ns': D_rot * 1e9,    # Convert to ns⁻¹
+        'D_rot_mus': D_rot / 1e6,          # s^-1 -> us^-1
+        'D_rot_err_mus': D_err / 1e6,      # s^-1 -> us^-1
+        'tau_c_ns': (1.0 / (scaling_factor * D_rot) * 1e9) if D_rot > 0 else float('nan'),
+        'tau_c_err_ns': ((D_err / (scaling_factor * D_rot ** 2)) * 1e9)
+                        if D_rot > 0 else float('nan'),
         'r_squared': r2,
         'lags_ps': lags_ps,
         'msd': msd,
@@ -358,20 +397,29 @@ def compute_rotational_diffusion_from_trajectory(tpr_file, xtc_file, start_ps, e
 
 def process_replica(args_tuple):
 
-    tpr, xtc, start, end, rep_id, output_dir = args_tuple
+    tpr, xtc, start, end, rep_id, output_dir, selection = args_tuple
 
     u = mda.Universe(tpr, xtc)
     dt_ps = u.trajectory.dt
 
-    chains = detect_chains(u)
-    chain_labels = [chr(65+i) for i in range(len(chains))]
+    system = u.select_atoms(selection)
+    if len(system) == 0:
+        raise ValueError(
+            f"Selection '{selection}' matched no atoms in {os.path.basename(tpr)}")
+    if selection.strip() != "all":
+        print(f"  Replica {rep_id}: selection '{selection}' kept "
+              f"{len(system)} of {len(u.atoms)} atoms")
 
+    chains = detect_chains(u)
+
+    # map global atom indices onto the selected subset
+    sel_index = {gi: li for li, gi in enumerate(system.indices)}
     chain_indices = []
     for chain in chains:
-        idx = []
-        for r in chain:
-            idx.extend(r.atoms.indices)
-        chain_indices.append(np.array(idx))
+        idx = [sel_index[i] for r in chain for i in r.atoms.indices if i in sel_index]
+        if idx:
+            chain_indices.append(np.array(idx))
+    chain_labels = [chr(65 + i) for i in range(len(chain_indices))]
 
     tsv_dir = os.path.join(output_dir, "TSV")
     os.makedirs(tsv_dir, exist_ok=True)
@@ -382,16 +430,18 @@ def process_replica(args_tuple):
 
         writer = csv.writer(f, delimiter="\t")
 
+        # columns are written directly on the microscopic scales
         header = [
-            "time_ps",
-            "Lx","Ly","Lz","L_mod",
-            "omega_x","omega_y","omega_z","omega_mod",
-            "E_rot", "E_rot_over_kT"
+            "time_ns",
+            "Lx_kDa_nm2_ns", "Ly_kDa_nm2_ns", "Lz_kDa_nm2_ns", "L_mod_kDa_nm2_ns",
+            "omega_x_rad_ns", "omega_y_rad_ns", "omega_z_rad_ns",
+            "omega_mod_rad_ns",
+            "E_rot_J_mol"
         ]
 
         for label in chain_labels:
-            header.append(f"L_mod_chain_{label}")
-            header.append(f"omega_mod_chain_{label}")
+            header.append(f"L_mod_chain_{label}_kDa_nm2_ns")
+            header.append(f"omega_mod_chain_{label}_rad_ns")
 
         writer.writerow(header)
 
@@ -402,14 +452,14 @@ def process_replica(args_tuple):
             t = ts.time
 
             if t < start:
-                prev_pos = u.atoms.positions.copy()
+                prev_pos = system.positions.copy()
                 continue
 
             if t > end:
                 break
 
-            pos = u.atoms.positions.copy()
-            masses = get_masses(u.atoms)
+            pos = system.positions.copy()
+            masses = get_masses(system)
 
             if prev_pos is None:
                 L = np.zeros(3)
@@ -420,23 +470,30 @@ def process_replica(args_tuple):
                 L, omega, E, L_atoms = compute_rotational(pos, prev_pos, masses, dt_ps)
 
             row = [
-                t,
-                L[0], L[1], L[2], np.linalg.norm(L),
-                omega[0], omega[1], omega[2], np.linalg.norm(omega),
-                E, E / KB_T
+                t / 1000.0,                                  # ps -> ns
+                L[0] / KDA_NM2_PER_NS, L[1] / KDA_NM2_PER_NS, L[2] / KDA_NM2_PER_NS,
+                np.linalg.norm(L) / KDA_NM2_PER_NS,          # kg*m^2/s -> kDa*nm^2/ns
+                omega[0] * 1e-9, omega[1] * 1e-9, omega[2] * 1e-9,
+                np.linalg.norm(omega) * 1e-9,                # rad/s -> rad/ns
+                E * AVOGADRO                                 # J -> J/mol
             ]
 
             for idx in chain_indices:
-                L_chain = np.sum(L_atoms[idx], axis=0)
-                row.append(np.linalg.norm(L_chain))
-                
-                mass_chain = np.sum(masses[idx])
-                I_approx = mass_chain * (10e-10)**2
-                if I_approx > 0:
-                    omega_chain = L_chain / I_approx
-                else:
+                # Per-chain angular momentum and angular velocity must be referred
+                # to the chain's OWN centre of mass and its OWN inertia tensor.
+                # The previous version summed L_atoms (computed about the whole-system
+                # COM) and divided by a hard-coded I = m*(10 A)^2, which is ~25x too
+                # small for a Spike protomer (real R_g ~ 45-50 A) and therefore
+                # inflated omega_chain by the same factor.
+                if prev_pos is None:
+                    L_chain = np.zeros(3)
                     omega_chain = np.zeros(3)
-                row.append(np.linalg.norm(omega_chain))
+                else:
+                    L_chain, omega_chain, _E_chain, _ = compute_rotational(
+                        pos[idx], prev_pos[idx], masses[idx], dt_ps
+                    )
+                row.append(np.linalg.norm(L_chain) / KDA_NM2_PER_NS)
+                row.append(np.linalg.norm(omega_chain) * 1e-9)
 
             writer.writerow(row)
 
@@ -458,7 +515,7 @@ class RotationalPlotter:
         self.timeseries_dir = self.figures_dir / "TIME_SERIES"
         self.prob_distr_dir = self.figures_dir / "PROB_DISTR"
         self.diffusion_dir = self.figures_dir / "DIFFUSION"
-        #self.angular_dir = self.figures_dir / "ANGULAR_VELOCITY"
+        self.angular_dir = self.figures_dir / "ANGULAR_VELOCITY"
         self.combined_dir = self.figures_dir / "COMBINED"
         
         self.timeseries_dir.mkdir(parents=True, exist_ok=True)
@@ -477,20 +534,33 @@ class RotationalPlotter:
     
     def _convert_units(self, var, values):
         """Convert SI units to publication-friendly units"""
-        if var == 'omega_mod' or var.startswith('omega_'):
-            return values * 1e-9, 'rad/ns'
-        elif var == 'E_rot' or var == 'E_rot_over_kT':
-            if var == 'E_rot':
-                return values / KB_T, 'k_B T'
-            return values, 'k_B T'
+        if var.startswith('omega_'):
+            return values, 'rad/ns'
+        elif var in ('E_rot', 'E_rot_over_kT'):
+            return values, 'J/mol'
         elif var == 'tau_mod':
-            return values * 1e21, 'pN·nm'
-        elif var == 'L_mod':
-            return values / HBAR, 'ħ'
+            return values, 'pN·nm'
+        elif var.startswith('L_'):
+            return values, 'kDa·nm²/ns'
         elif var == 'precession_angle_deg':
             return values, 'degrees'
         return values, ''
     
+    def _global_range(self, var, pad=0.02):
+        """Common axis range for a variable across every replica."""
+        lo, hi = np.inf, -np.inf
+        for data in self.results_data.values():
+            if var in data:
+                v = np.asarray(data[var]['values'], dtype=float)
+                v = v[np.isfinite(v)]
+                if v.size:
+                    lo = min(lo, float(v.min()))
+                    hi = max(hi, float(v.max()))
+        if not np.isfinite(lo) or not np.isfinite(hi) or hi <= lo:
+            return 0.0, 1.0
+        span = hi - lo
+        return lo - pad * span, hi + pad * span
+
     def _calculate_histogram_peak(self, values, bins=100):
         """Calculate histogram peak height for proper density scaling"""
         hist, bin_edges = np.histogram(values, bins=bins, density=True)
@@ -537,19 +607,19 @@ class RotationalPlotter:
             # Check E_rot
             if 'E_rot' in data:
                 e_vals = data['E_rot']['values']
-                e_kbt = e_vals / KB_T
+                e_kbt = e_vals
                 print(f"  E_rot: min={np.min(e_kbt):.6f}, max={np.max(e_kbt):.6f}, mean={np.mean(e_kbt):.6f}")
             
             # Check L_mod
             if 'L_mod' in data:
                 l_vals = data['L_mod']['values']
-                l_in_hbar = l_vals / HBAR
-                print(f"  L_mod: min={np.min(l_in_hbar):.6f}, max={np.max(l_in_hbar):.6f}, mean={np.mean(l_in_hbar):.6f}")
+                l_reported = l_vals
+                print(f"  L_mod: min={np.min(l_reported):.6f}, max={np.max(l_reported):.6f}, mean={np.mean(l_reported):.6f}")
             
             # Check omega_mod
             if 'omega_mod' in data:
                 w_vals = data['omega_mod']['values']
-                w_ns = w_vals * 1e-9
+                w_ns = w_vals
                 print(f"  omega_mod: min={np.min(w_ns):.6f}, max={np.max(w_ns):.6f}, mean={np.mean(w_ns):.6f}")
     
     def plot_time_series(self):
@@ -569,13 +639,13 @@ class RotationalPlotter:
         
         for idx, (replica, data) in enumerate(self.results_data.items()):
             if 'E_rot' in data:
-                times_ns = data['E_rot']['times'] / 1000
-                values_kbt = data['E_rot']['values'] / KB_T
+                times_ns = data['E_rot']['times']
+                values_kbt = data['E_rot']['values']
                 ax.plot(times_ns, values_kbt, label=replica, 
                         color=colors[idx], linewidth=1.5, alpha=0.7)
         
         ax.set_xlabel('Time (ns)', fontsize=16, fontweight='bold')
-        ax.set_ylabel('Rotational Energy (k_B T)', fontsize=16, fontweight='bold')
+        ax.set_ylabel('Rotational Energy (J/mol)', fontsize=16, fontweight='bold')
         ax.set_title('Rotational Energy Time Series', fontsize=16, fontweight='bold')
         ax.legend(loc='best', fontsize=14, frameon=False)
         
@@ -590,13 +660,13 @@ class RotationalPlotter:
         
         for idx, (replica, data) in enumerate(self.results_data.items()):
             if 'L_mod' in data:
-                times_ns = data['L_mod']['times'] / 1000
-                values_hbar = data['L_mod']['values'] / HBAR
-                ax.plot(times_ns, values_hbar, label=replica, 
+                times_ns = data['L_mod']['times']
+                values_reported = data['L_mod']['values']
+                ax.plot(times_ns, values_reported, label=replica, 
                        color=colors[idx], linewidth=1.5, alpha=0.7)
         
         ax.set_xlabel('Time (ns)', fontsize=16, fontweight='bold')
-        ax.set_ylabel('Angular Momentum (ħ)', fontsize=16, fontweight='bold')
+        ax.set_ylabel('Angular Momentum (kDa·nm²/ns)', fontsize=16, fontweight='bold')
         ax.set_title('Total Angular Momentum', fontsize=16, fontweight='bold')
         ax.legend(loc='best', fontsize=14, frameon=False)
         plt.tight_layout()
@@ -610,8 +680,8 @@ class RotationalPlotter:
         
         for idx, (replica, data) in enumerate(self.results_data.items()):
             if 'omega_mod' in data:
-                times_ns = data['omega_mod']['times'] / 1000
-                values_ns = data['omega_mod']['values'] * 1e-9
+                times_ns = data['omega_mod']['times']
+                values_ns = data['omega_mod']['values']
                 ax.plot(times_ns, values_ns, label=replica, 
                        color=colors[idx], linewidth=1.5, alpha=0.7)
         
@@ -747,16 +817,16 @@ class RotationalPlotter:
                     
                     # Convert units for distribution
                     if var == 'E_rot':
-                        values = values_raw / KB_T
-                        unit = 'k_B T'
+                        values = values_raw
+                        unit = 'J/mol'
                     elif var == 'L_mod':
-                        values = values_raw / HBAR
-                        unit = 'ħ'
+                        values = values_raw
+                        unit = 'kDa·nm²/ns'
                     elif var == 'omega_mod':
-                        values = values_raw * 1e-9
+                        values = values_raw
                         unit = 'rad/ns'
                     elif var == 'tau_mod':
-                        values = values_raw * 1e21
+                        values = values_raw
                         unit = 'pN·nm'
                     elif var == 'precession_angle_deg':
                         values = values_raw
@@ -766,16 +836,17 @@ class RotationalPlotter:
                         unit = ''
                     
                     if len(values) > 10:
-                        # Calculate KDE
+                        # KDE on the common range of every replica, scaled by the
+                        # number of frames: the curves are NOT normalised, so the
+                        # area under each one is its own number of observations
+                        # and the replicas can be compared directly.
+                        lo, hi = self._global_range(var)
+                        x_range = np.linspace(lo, hi, 500)
                         kde = stats.gaussian_kde(values)
-                        x_range = np.linspace(values.min(), values.max(), 500)
-                        y = kde(x_range)
-                        
-                        # Calculate histogram peak for this replica
-                        hist_peak = self._calculate_histogram_peak(values)
-                        peak_heights.append(hist_peak)
-                        
-                        ax.plot(x_range, y, color=colors[list(self.results_data.keys()).index(replica)], 
+                        y = kde(x_range) * (len(values) if not NORMALIZE else 1.0)
+                        peak_heights.append(np.max(y))
+
+                        ax.plot(x_range, y, color=colors[list(self.results_data.keys()).index(replica)],
                                linewidth=2.5, label=replica)
                         has_data = True
             
@@ -783,12 +854,15 @@ class RotationalPlotter:
                 plt.close()
                 continue
             
-            # Set y-limit based on maximum histogram peak
+            # common scale for every replica of this variable
+            lo, hi = self._global_range(var)
+            ax.set_xlim(lo, hi)
             if peak_heights:
-                ax.set_ylim(0, max(peak_heights) * 1.2)
-            
+                ax.set_ylim(0, max(peak_heights) * 1.05)
+
             ax.set_xlabel(f'{titles[var]} ({unit})', fontsize=16, fontweight='bold')
-            ax.set_ylabel('Probability Density', fontsize=16, fontweight='bold')
+            ax.set_ylabel('Probability Density' if NORMALIZE else 'Counts',
+                          fontsize=16, fontweight='bold')
             ax.set_title(f'{titles[var]} Distribution', fontsize=16, fontweight='bold')
             ax.legend(loc='best', fontsize=14, frameon=False)
             
@@ -816,7 +890,7 @@ class RotationalPlotter:
             if 'diffusion' in data:
                 replicas.append(rep)
                 D_vals.append(data['diffusion']['D_rot_mus'])
-                D_errors.append(data['diffusion']['D_rot_error'] / 1e6)
+                D_errors.append(data['diffusion']['D_rot_err_mus'])
                 dof_labels.append(data['diffusion'].get('dof_name', '3 DOF'))
         
         if not replicas:
@@ -849,8 +923,8 @@ class RotationalPlotter:
         print("Generating Combined Plots")
         print("="*60)
         
-        key_quantities = [('E_rot', 'Rotational Energy', 'k_B T'), 
-                          ('L_mod', 'Angular Momentum', 'ħ'),
+        key_quantities = [('E_rot', 'Rotational Energy', 'J/mol'), 
+                          ('L_mod', 'Angular Momentum', 'kDa·nm²/ns'),
                           ('omega_mod', 'Angular Velocity', 'rad/ns')]
         
         colors = plt.cm.Blues(np.linspace(0.4, 0.9, len(self.results_data)))
@@ -866,17 +940,17 @@ class RotationalPlotter:
             # Time series plot
             for idx, (replica, data) in enumerate(self.results_data.items()):
                 if var in data:
-                    times_ns = data[var]['times'] / 1000
+                    times_ns = data[var]['times']
                     
                     # Convert values appropriately
                     if var == 'E_rot':
-                        values_converted = data[var]['values'] / KB_T
-                        unit = 'k_B T'
+                        values_converted = data[var]['values']
+                        unit = 'J/mol'
                     elif var == 'L_mod':
-                        values_converted = data[var]['values'] / HBAR
-                        unit = 'ħ'
+                        values_converted = data[var]['values']
+                        unit = 'kDa·nm²/ns'
                     elif var == 'omega_mod':
-                        values_converted = data[var]['values'] * 1e-9
+                        values_converted = data[var]['values']
                         unit = 'rad/ns'
                     else:
                         values_converted, unit = self._convert_units(var, data[var]['values'])
@@ -901,36 +975,36 @@ class RotationalPlotter:
                     
                     # Convert for distribution
                     if var == 'E_rot':
-                        values = values_raw / KB_T
-                        unit = 'k_B T'
+                        values = values_raw
+                        unit = 'J/mol'
                     elif var == 'L_mod':
-                        values = values_raw / HBAR
-                        unit = 'ħ'
+                        values = values_raw
+                        unit = 'kDa·nm²/ns'
                     elif var == 'omega_mod':
-                        values = values_raw * 1e-9
+                        values = values_raw
                         unit = 'rad/ns'
                     else:
                         values = values_raw
                         unit = default_unit
                     
                     if len(values) > 10:
+                        lo, hi = self._global_range(var)
+                        x_range = np.linspace(lo, hi, 500)
                         kde = stats.gaussian_kde(values)
-                        x_range = np.linspace(values.min(), values.max(), 500)
-                        y = kde(x_range)
-                        
-                        # Calculate histogram peak for scaling
-                        hist_peak = self._calculate_histogram_peak(values)
-                        peak_heights.append(hist_peak)
+                        y = kde(x_range) * (len(values) if not NORMALIZE else 1.0)
+                        peak_heights.append(np.max(y))
                         
                         ax2.plot(x_range, y, label=replica, 
                                 color=colors[idx], linewidth=2.5)
             
-            # Set y-limit based on histogram peaks
+            lo, hi = self._global_range(var)
+            ax2.set_xlim(lo, hi)
             if peak_heights:
-                ax2.set_ylim(0, max(peak_heights) * 1.2)
+                ax2.set_ylim(0, max(peak_heights) * 1.05)
             
             ax2.set_xlabel(f'{title} ({unit})', fontsize=16, fontweight='bold')
-            ax2.set_ylabel('Probability Density', fontsize=16, fontweight='bold')
+            ax2.set_ylabel('Probability Density' if NORMALIZE else 'Counts',
+                           fontsize=16, fontweight='bold')
             ax2.set_title('Distribution', fontsize=16, fontweight='bold')
             ax2.legend(loc='best', fontsize=14, frameon=False)
             
@@ -957,15 +1031,40 @@ def main():
     parser.add_argument("--xtc_files", nargs="+", required=True)
     parser.add_argument("--start_time_ps", type=float, required=True)
     parser.add_argument("--end_time_ps", type=float, required=True)
-    parser.add_argument("--df_rot", type=int, default=6, choices=[1, 2, 3],
+    parser.add_argument("--df_rot", type=int, default=3, choices=[1, 2, 3],
                        help="Degrees of freedom for rotational diffusion: 1, 2, or 3. "
                             "Default 6 refers to the scaling factor (2, 4, or 6 respectively). "
                             "<θ²> = 2·D_rot·t for 1 DOF (df_rot=1), "
                             "<θ²> = 4·D_rot·t for 2 DOF (df_rot=2), "
                             "<θ²> = 6·D_rot·t for 3 DOF (df_rot=3)")
     parser.add_argument("--output_dir", default="rotational_analysis")
+    parser.add_argument("--selection", default="all",
+                        help="MDAnalysis selection used for every rotational "
+                             "property (default: 'all', i.e. the whole system "
+                             "including glycans). Use 'protein' to restrict the "
+                             "analysis to the protein only.")
+    parser.add_argument("--protein_only", action="store_true",
+                        help="Shortcut for --selection protein: excludes glycans, "
+                             "lipids, ions and water from every calculation.")
+    parser.add_argument("--normalize", action="store_true",
+                        help="Plot the distributions as normalised probability "
+                             "densities (area = 1). By default the curves are NOT "
+                             "normalised: each one is scaled by its number of "
+                             "observations and every panel of a variable shares "
+                             "the same axis range.")
+    parser.add_argument("--min_frames", type=int, default=20,
+                        help="Minimum number of incremental rotations required to "
+                             "estimate the rotational diffusion coefficient "
+                             "(default: 20).")
 
     args = parser.parse_args()
+
+    global NORMALIZE
+    NORMALIZE = args.normalize
+
+    if args.protein_only:
+        args.selection = "protein"
+    print(f"Atom selection: {args.selection}")
 
     # Validate df_rot
     if args.df_rot not in [1, 2, 3]:
@@ -975,7 +1074,8 @@ def main():
 
     jobs = []
     for i, (tpr, xtc) in enumerate(zip(args.tpr_files, args.xtc_files), start=1):
-        jobs.append((tpr, xtc, args.start_time_ps, args.end_time_ps, i, args.output_dir))
+        jobs.append((tpr, xtc, args.start_time_ps, args.end_time_ps, i,
+                     args.output_dir, args.selection))
 
     outputs = [None] * len(jobs)
     
@@ -1002,36 +1102,41 @@ def main():
         
         for col in data.dtype.names:
             results_data[replica_name][col] = {
-                'times': data["time_ps"],
+                'times': data["time_ns"],
                 'values': data[col]
             }
         
-        times = data["time_ps"]
-        tau_x, tau_y, tau_z, tau_mod = compute_torque(times, data["Lx"], data["Ly"], data["Lz"])
+        times = data["time_ns"]
+        tau_x, tau_y, tau_z, tau_mod = compute_torque(
+            times, data["Lx_kDa_nm2_ns"], data["Ly_kDa_nm2_ns"], data["Lz_kDa_nm2_ns"])
         results_data[replica_name]['tau_mod'] = {'times': times, 'values': tau_mod}
         
         theta_rad, theta_deg, omega_perp_mod = compute_precession(
-            data["Lx"], data["Ly"], data["Lz"],
-            data["omega_x"], data["omega_y"], data["omega_z"]
+            data["Lx_kDa_nm2_ns"], data["Ly_kDa_nm2_ns"], data["Lz_kDa_nm2_ns"],
+            data["omega_x_rad_ns"], data["omega_y_rad_ns"], data["omega_z_rad_ns"]
         )
         results_data[replica_name]['precession_angle_deg'] = {'times': times, 'values': theta_deg}
         results_data[replica_name]['omega_perp_mod'] = {'times': times, 'values': omega_perp_mod}
         
-        if 'E_rot_over_kT' not in data.dtype.names:
-            results_data[replica_name]['E_rot_over_kT'] = {
-                'times': times,
-                'values': data["E_rot"] / KB_T
-            }
+        # canonical aliases so that the plots find the expected keys
+        alias = {'E_rot_J_mol': ('E_rot', 'E_rot_over_kT'),
+                 'L_mod_kDa_nm2_ns': ('L_mod',),
+                 'omega_mod_rad_ns': ('omega_mod',)}
+        for col, names in alias.items():
+            if col in data.dtype.names:
+                for nm in names:
+                    results_data[replica_name][nm] = {
+                        'times': times, 'values': data[col]}
         
         summary_rows.append({
             "replica": replica_name,
-            "E_mean_kBT": np.mean(data["E_rot"] / KB_T),
-            "E_sd_kBT": np.std(data["E_rot"] / KB_T),
-            "L_mod_mean_hbar": np.mean(data["L_mod"]) / HBAR,
-            "L_mod_sd_hbar": np.std(data["L_mod"]) / HBAR,
-            "omega_mod_mean_rad_ns": np.mean(data["omega_mod"]) * 1e-9,
-            "omega_mod_sd_rad_ns": np.std(data["omega_mod"]) * 1e-9,
-            "tau_mean_pN_nm": np.mean(tau_mod) * 1e21,
+            "E_mean_J_mol": np.mean(data["E_rot_J_mol"]),
+            "E_sd_J_mol": np.std(data["E_rot_J_mol"]),
+            "L_mod_mean_kDa_nm2_ns": np.mean(data["L_mod_kDa_nm2_ns"]),
+            "L_mod_sd_kDa_nm2_ns": np.std(data["L_mod_kDa_nm2_ns"]),
+            "omega_mod_mean_rad_ns": np.mean(data["omega_mod_rad_ns"]),
+            "omega_mod_sd_rad_ns": np.std(data["omega_mod_rad_ns"]),
+            "tau_mean_pN_nm": np.mean(tau_mod),
             "precession_angle_mean_deg": np.mean(theta_deg)
         })
 
@@ -1061,14 +1166,15 @@ def main():
         for rep, data in results_data.items():
             if param in data:
                 vals = data[param]['values']
-                if param == 'E_rot':
-                    vals = vals / KB_T
                 all_vals.extend(vals)
                 groups.extend([rep] * len(vals))
         
-        if len(all_vals) > 0:
+        if len(all_vals) > 0 and len(set(groups)) >= 2:
             tukey_results[param] = pairwise_tukeyhsd(all_vals, groups)
             print(f"  {param}: completed")
+        elif len(set(groups)) < 2:
+            print(f"  {param}: skipped (a single replica provides no groups "
+                  f"to compare)")
     
     tukey_file = os.path.join(args.output_dir, "TSV", "tukey_all_parameters.tsv")
     with open(tukey_file, "w") as f:
@@ -1103,9 +1209,13 @@ def main():
         
         try:
             diff_result = compute_rotational_diffusion_from_trajectory(
-                tpr, xtc, args.start_time_ps, args.end_time_ps, args.df_rot
+                tpr, xtc, args.start_time_ps, args.end_time_ps, args.df_rot,
+                selection=args.selection, min_frames=args.min_frames
             )
-            
+
+            if diff_result is None:
+                continue
+
             results_data[replica_name]['diffusion'] = diff_result
             
             diffusion_summary.append({
@@ -1114,14 +1224,19 @@ def main():
                 'scaling_factor': diff_result['scaling_factor'],
                 'dof_name': diff_result['dof_name'],
                 'D_rot_mus': diff_result['D_rot_mus'],
-                'D_rot_error_mus': diff_result['D_rot_error'] / 1e6,
-                'D_rot_ns': diff_result['D_rot_ns'],
+                'D_rot_error_mus': diff_result['D_rot_err_mus'],
+                'tau_c_ns': diff_result['tau_c_ns'],
+                'tau_c_error_ns': diff_result['tau_c_err_ns'],
                 'r_squared': diff_result['r_squared'],
-                'dt_ps': diff_result['dt_ps'],
+                'dt_ns': diff_result['dt_ps'] / 1000.0,
                 'n_frames': diff_result['n_frames']
             })
             
-            print(f"    {diff_result['dof_name']}: D_rot = {diff_result['D_rot_mus']:.3f} ± {diff_result['D_rot_error']/1e6:.3f} μs⁻¹")
+            print(f"    {diff_result['dof_name']}: D_rot = "
+                  f"{diff_result['D_rot_mus']:.3f} ± "
+                  f"{diff_result['D_rot_err_mus']:.3f} μs⁻¹   "
+                  f"τ_c = {diff_result['tau_c_ns']:.1f} ± "
+                  f"{diff_result['tau_c_err_ns']:.1f} ns")
             print(f"    R² = {diff_result['r_squared']:.4f}")
             
         except Exception as e:
@@ -1143,14 +1258,14 @@ Rotational Dynamics Statistical Report
 ======================================
 
 Temperature: {TEMP_K} K
-k_B T = {KB_T:.3e} J
-ħ = {HBAR:.3e} J·s
+RT = {KB_T * AVOGADRO:.0f} J/mol  (the scale to read rotational energies against)
+1 kDa·nm²/ns = {KDA_NM2_PER_NS:.3e} kg·m²/s
 
 Units Conversion:
-- Energy: J → k_B T
+- Energy: J → J/mol
 - Angular Velocity: rad/s → rad/ns
 - Torque: N·m → pN·nm
-- Angular Momentum: kg·m²/s → ħ
+- Angular Momentum: kg·m²/s → kDa·nm²/ns
 
 Methodology for Rotational Diffusion:
 - Angular Mean Square Displacement (MSD) method
@@ -1165,9 +1280,9 @@ Angular MSD Results:
         report += f"\n{row['replica']}:\n"
         report += f"  {row['dof_name']}\n"
         report += f"  D_rot = {row['D_rot_mus']:.3f} ± {row['D_rot_error_mus']:.3f} μs⁻¹\n"
-        report += f"  D_rot = {row['D_rot_ns']:.3f} ns⁻¹\n"
+        report += f"  τ_c = {row['tau_c_ns']:.1f} ± {row['tau_c_error_ns']:.1f} ns\n"
         report += f"  R² (fit quality) = {row['r_squared']:.4f}\n"
-        report += f"  dt = {row['dt_ps']:.1f} ps, frames = {row['n_frames']}\n"
+        report += f"  dt = {row['dt_ns']:.3f} ns, frames = {row['n_frames']}\n"
 
     report += "\nTukey HSD Results (Multiple comparisons):\n"
     report += "=" * 40 + "\n"

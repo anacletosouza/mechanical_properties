@@ -12,7 +12,7 @@ from .wrappers import (
     run_all_analysis
 )
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 __author__ = "Anacleto Silva de Souza"
 __email__ = "anacletosilvadesouza@usp.br"
 

@@ -1,6 +1,6 @@
 # Mec_Property: Mechanical Properties Analysis Toolkit for molecular dynamics analysis
 
-## Observation: this tool is in test phase. 
+## Observation: this tool is in test phase.
 
 <div align="center">
 
@@ -83,7 +83,7 @@ git clone https://github.com/anacletosouza/mechanical_properties.git
 cd mechanical_properties
 ```
 
-Install in editable mode:
+Install the dependencies and the package in editable mode:
 
 ```bash
 pip install -e .
@@ -602,3 +602,111 @@ https://github.com/anacletosouza/mechanical_properties
 # License
 
 MIT License - see LICENSE file for details. This tool was supported by São Paulo Research Foundation (FAPESP) 2023/18211-0 and 2025/05583-1.
+
+---
+
+# Units
+
+Every quantity is computed internally in SI units, but everything written to disk or
+drawn in a figure is reported on the microscopic scales normally used for biomolecular
+systems, so that no reported value needs a power of ten:
+
+| Quantity | Unit |
+| -------- | ---- |
+| Time | ns |
+| Angular velocity | rad/ns |
+| Angular momentum | kDa·nm²/ns |
+| Rotational energy | J/mol |
+| Torque | pN·nm |
+| Rotational diffusion coefficient | μs⁻¹ |
+| Orientational correlation time | ns |
+
+The column names of every TSV carry the unit explicitly (`time_ns`,
+`L_mod_kDa_nm2_ns`, `omega_mod_rad_ns`, `E_rot_J_mol`).
+
+kDa, nm and ns form one consistent system, so angular momentum, angular velocity and
+rotational energy are all expressed on it: 1 kDa·nm²/ns = 1.66053906660 × 10⁻³³ kg·m²/s.
+Rotational energy is reported in J/mol rather than in kDa·nm²/ns² so that it can be read
+directly against RT = 2577 J/mol at 310 K. No quantity is normalised by k<sub>B</sub>T or
+by ħ.
+
+Note that the reported rotational energy is ½ L·ω evaluated from the finite difference
+between consecutive frames. It therefore measures the coherent rotation over one frame
+interval, not the equipartition value, and for a large solvated assembly sampled every
+few hundred picoseconds it is expected to be orders of magnitude below RT.
+
+> **Versions before 1.1.0.** Angular momentum was written in units of ħ and rotational
+> energy in units of k<sub>B</sub>T. In `v1_v2_angles.py` the per-vector quantities were
+> moreover computed without converting ångström to metres and amu to kilograms, so the
+> angular momentum and rotational energy in `*_timeseries.tsv` and `summary.tsv` were
+> off from SI by a factor of about 1.7 × 10⁻⁴⁷ before that normalisation was applied.
+> Angular velocity, the angles and the rotational diffusion coefficient were unaffected,
+> because the ångström and amu factors cancel in I⁻¹L. Files written by an earlier
+> version cannot be compared with files written by this one.
+
+---
+
+# Atom selection
+
+By default every rotational property is computed over the whole system contained in the
+trajectory (`--selection all`), glycans included.
+
+> **Check this default against your system.** `all` means every atom the trajectory
+> holds, which for a membrane-embedded protein includes the bilayer, and for an
+> unstripped trajectory the solvent and ions as well. Angular momentum, rotational
+> energy, torque and the rotational diffusion coefficient are then dominated by whatever
+> carries most of the moment of inertia, which is usually not the molecule of interest:
+> a 220 × 220 Å lipid patch contributes an order of magnitude more than the protein
+> embedded in it. Pass an explicit `--selection` whenever the trajectory contains
+> anything besides the molecule being analysed.
+
+To restrict the analysis to the protein only, use either of:
+
+```bash
+mec-property rotation ... --protein_only
+mec-property rotation ... --selection "protein"
+```
+
+Any MDAnalysis selection string is accepted, for example `--selection "protein and not
+resname NAG"` or `--selection "segid A"`. The selection is applied both to the angular
+momentum, torque and angular velocity calculations and to the rotational diffusion
+coefficient.
+
+For a glycosylated protein in a lipid bilayer, name the protein and its glycan residues
+so that the bilayer is left out. With CHARMM carbohydrate residue names:
+
+```bash
+mec-property rotation ... \
+    --selection "protein or resname BGLCNA AMAN BMAN BGAL AFUC ANE5AC AGALNA"
+```
+
+The residue names present in a given system can be listed with
+
+```bash
+python -c "import MDAnalysis as mda, numpy as np; \
+u = mda.Universe('topol.tpr'); print(np.unique(u.atoms.resnames))"
+```
+
+---
+
+# Input files
+
+The topology must contain the same atoms as the trajectory. For the example data, the
+processed trajectories contain the glycoprotein only (73,254 atoms), so the topology to
+use is `glycoprotein.tpr` and **not** `md.tpr`, which still contains the membrane, water
+and ions (1,497,660 atoms):
+
+```bash
+mec-property rotation \
+    --tpr_files .../MD_files/glycoprotein.tpr \
+    --xtc_files .../MD_files/md_from_0_to_500ns_dt_10ns.xtc \
+    --start_time_ps 0 --end_time_ps 500000 \
+    --df_rot 1 --protein_only --output_dir rotational_wt
+```
+
+The rotational diffusion coefficient is estimated from the angular mean square
+displacement and needs a trajectory with enough incremental rotations; the minimum is set
+by `--min_frames` (default 20). The example trajectories are saved every 10 ns and give
+only ~50 increments, which is enough for the angular momentum, torque and angular
+velocity analyses but marginal for D<sub>rot</sub>; for that quantity use a trajectory
+saved with a smaller time step.

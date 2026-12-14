@@ -27,6 +27,12 @@ TEMP_K = 310  # Temperature in Kelvin
 KB_T = KB * TEMP_K  # Thermal energy in Joules
 HBAR = 1.054571817e-34  # Reduced Planck constant (J·s)
 
+# Reporting scales. Nothing is normalised by kB*T or by hbar: each quantity is
+# converted to a unit on which the number itself is of order 0.01 to 1000.
+KDA_NM2_PER_NS = 1.66053906660e-33    # 1 kDa*nm^2/ns   in kg*m^2/s
+KDA_NM2_PER_NS2 = 1.66053906660e-24   # 1 kDa*nm^2/ns^2 in N*m
+AVOGADRO = 6.02214076e23              # J -> J/mol
+
 # ==============================
 # MASSAS
 # ==============================
@@ -212,7 +218,18 @@ def compute_vector_angle(v1, v2):
     return theta_deg
 
 def compute_intrinsic_rotation(atom_group, prev_pos, current_pos, masses, dt_ps):
-    """Compute intrinsic rotation (spin) of a vector defined by atom group"""
+    """Intrinsic rotation (spin) of the atom group, in SI units.
+
+    Positions arrive in angstrom and masses in amu and are converted here, as
+    compute_rotational already does. Without the conversion the angular
+    velocity is still correct, because the angstrom and amu factors cancel in
+    I^-1 L, but the angular momentum and the rotational energy are not: they
+    come out in amu*A^2/s and amu*A^2/s^2, about 1.7e-47 away from SI.
+    """
+    current_pos = current_pos * ANGSTROM_TO_M
+    prev_pos = prev_pos * ANGSTROM_TO_M
+    masses = masses * AMU_TO_KG
+
     com = np.average(current_pos, axis=0, weights=masses)
     com_prev = np.average(prev_pos, axis=0, weights=masses)
     
@@ -242,12 +259,13 @@ def compute_intrinsic_quantities(atom_group, prev_pos, current_pos, masses, dt_p
     
     tau = np.zeros(3)
     
+    # reported on the kDa, nm, ns scales; nothing normalised by kB*T or hbar
     return {
-        'L': L,
-        'L_mod': np.linalg.norm(L),
-        'omega': omega,
-        'omega_mod': np.linalg.norm(omega),
-        'E': E,
+        'L': L / KDA_NM2_PER_NS,
+        'L_mod': np.linalg.norm(L) / KDA_NM2_PER_NS,
+        'omega': omega * 1e-9,
+        'omega_mod': np.linalg.norm(omega) * 1e-9,
+        'E': E * AVOGADRO,
         'tau': tau,
         'tau_mod': 0
     }
@@ -1182,12 +1200,12 @@ def main():
             "theta_mean_deg": np.mean(data["theta_deg"]),
             "theta_std_deg": np.std(data["theta_deg"]),
             "dtheta_dt_mean_rad_ns": np.mean(data["dtheta_dt_rad_per_ns"]),
-            "v1_E_mean_J": np.mean(data["v1_E_rot"]),
-            "v1_L_mod_mean_kg_m2_s": np.mean(data["v1_L_mod"]),
-            "v1_omega_mod_mean_rad_s": np.mean(data["v1_omega_mod"]),
-            "v2_E_mean_J": np.mean(data["v2_E_rot"]),
-            "v2_L_mod_mean_kg_m2_s": np.mean(data["v2_L_mod"]),
-            "v2_omega_mod_mean_rad_s": np.mean(data["v2_omega_mod"]),
+            "v1_E_mean_J_mol": np.mean(data["v1_E_rot"]),
+            "v1_L_mod_mean_kDa_nm2_ns": np.mean(data["v1_L_mod"]),
+            "v1_omega_mod_mean_rad_ns": np.mean(data["v1_omega_mod"]),
+            "v2_E_mean_J_mol": np.mean(data["v2_E_rot"]),
+            "v2_L_mod_mean_kDa_nm2_ns": np.mean(data["v2_L_mod"]),
+            "v2_omega_mod_mean_rad_ns": np.mean(data["v2_omega_mod"]),
         })
     
     summary_file = os.path.join(args.output_dir, "TSV", "summary.tsv")
@@ -1299,14 +1317,14 @@ Vector Analysis Statistical Report
 ==================================
 
 Temperature: {TEMP_K} K
-k_B T = {KB_T:.3e} J
-ħ = {HBAR:.3e} J·s
+RT = {KB_T * AVOGADRO:.0f} J/mol  (the scale to read rotational energies against)
+1 kDa·nm²/ns = {KDA_NM2_PER_NS:.3e} kg·m²/s
 
 Units Conversion:
-- Energy: J → k_B T
+- Energy: J → J/mol
 - Angular Velocity: rad/s → rad/ns
 - Torque: N·m → pN·nm
-- Angular Momentum: kg·m²/s → ħ
+- Angular Momentum: kg·m²/s → kDa·nm²/ns
 
 Theta Angle Analysis:
 ====================
@@ -1316,12 +1334,12 @@ Theta Angle Analysis:
         report += f"\n{row['replica']}:\n"
         report += f"  θ mean = {row['theta_mean_deg']:.2f} ± {row['theta_std_deg']:.2f} degrees\n"
         report += f"  dθ/dt mean = {row['dtheta_dt_mean_rad_ns']:.3f} rad/ns\n"
-        report += f"  v1 Energy = {row['v1_E_mean_J']:.3e} J\n"
-        report += f"  v1 Angular Momentum = {row['v1_L_mod_mean_kg_m2_s']:.3e} kg·m²/s\n"
-        report += f"  v1 Angular Velocity = {row['v1_omega_mod_mean_rad_s']:.3e} rad/s\n"
-        report += f"  v2 Energy = {row['v2_E_mean_J']:.3e} J\n"
-        report += f"  v2 Angular Momentum = {row['v2_L_mod_mean_kg_m2_s']:.3e} kg·m²/s\n"
-        report += f"  v2 Angular Velocity = {row['v2_omega_mod_mean_rad_s']:.3e} rad/s\n"
+        report += f"  v1 Energy = {row['v1_E_mean_J_mol']:.4g} J/mol\n"
+        report += f"  v1 Angular Momentum = {row['v1_L_mod_mean_kDa_nm2_ns']:.4g} kDa·nm²/ns\n"
+        report += f"  v1 Angular Velocity = {row['v1_omega_mod_mean_rad_ns']:.4g} rad/ns\n"
+        report += f"  v2 Energy = {row['v2_E_mean_J_mol']:.4g} J/mol\n"
+        report += f"  v2 Angular Momentum = {row['v2_L_mod_mean_kDa_nm2_ns']:.4g} kDa·nm²/ns\n"
+        report += f"  v2 Angular Velocity = {row['v2_omega_mod_mean_rad_ns']:.4g} rad/ns\n"
     
     report += "\nRotational Diffusion Results (Angular MSD Method):\n"
     report += "==================================================\n"
