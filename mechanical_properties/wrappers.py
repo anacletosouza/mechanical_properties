@@ -169,6 +169,32 @@ def pca_fel_kde():
     finally:
         sys.argv = original_argv
 
+
+def _run_structure(script, name):
+    """Run one of the structure-building scripts in scripts/structure/."""
+    script_path = get_scripts_dir() / "structure" / script
+    if not script_path.exists():
+        print(f"Error: Script not found: {script_path}", file=sys.stderr)
+        sys.exit(1)
+    result = subprocess.run([sys.executable, str(script_path)] + sys.argv[1:])
+    sys.exit(result.returncode)
+
+
+def glycotransfer():
+    """Transfer a glycoprotein parameterisation onto a homologue."""
+    _run_structure("glycotransfer.py", "glycotransfer")
+
+
+def swap_homolog():
+    """Replace a solute in an assembled system with a homologue."""
+    _run_structure("swap_homolog.py", "swap-homolog")
+
+
+def disulfides():
+    """Report, and optionally add, geometrically detected disulfides."""
+    _run_structure("disulfides.py", "disulfides")
+
+
 def main():
     """Main entry point for the CLI"""
     parser = argparse.ArgumentParser(

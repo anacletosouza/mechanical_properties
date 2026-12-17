@@ -356,6 +356,7 @@ Mechanical Properties Analysis for MD Trajectories
 
 Available commands:
   rmsd         - Root Mean Square Deviation analysis
+  rmsd-domains - Per-domain RMSD (structural integrity of each domain)
   rmsf         - Root Mean Square Fluctuations (per-residue)
   dccm         - Dynamic Cross-Correlation Matrix
   pca          - Principal Component Analysis with FEL (histogram-based)
@@ -370,6 +371,10 @@ Examples:
   # RMSD analysis
   mec-property rmsd --tpr_files sim.tpr --xtc_files sim.xtc \\
       --residue_selection "A:RBD=319:541" --start_time_ps 10000
+
+  # Per-domain RMSD (structural integrity)
+  mec-property rmsd-domains --tpr_files rep1.tpr --xtc_files rep1.xtc \\
+      --domains spike --chain_lengths "A:1273,B:1273,C:1273"
 
   # DCCM analysis
   mec-property dccm --tpr_files sim.tpr --xtc_files sim.xtc \\
@@ -407,7 +412,8 @@ def main():
         sys.exit(0)
     
     # Check for command-specific help
-    if len(sys.argv) > 1 and sys.argv[1] in ['rmsd', 'rmsf', 'dccm', 'pca', 'pca-fel-kde', 'rotation', 'angle']:
+    if len(sys.argv) > 1 and sys.argv[1] in ['rmsd', 'rmsd-domains', 'rmsf', 'dccm', 'pca', 'pca-fel-kde', 'rotation', 'angle',
+                                             'glycotransfer', 'swap-homolog', 'disulfides']:
         if len(sys.argv) > 2 and sys.argv[2] in ['--help', '-h']:
             command = sys.argv[1]
             if command == 'rotation':
@@ -423,9 +429,13 @@ def main():
                 # Pass through to the actual script for other commands
                 script_name = {
                     "rmsd": "rmsd_analysis.py",
+                    "rmsd-domains": "rmsd_domains.py",
                     "rmsf": "rmsf.py",
                     "dccm": "dccm.py",
-                    "angle": "v1_v2_angles.py"
+                    "angle": "v1_v2_angles.py",
+                    "glycotransfer": "structure/glycotransfer.py",
+                    "swap-homolog": "structure/swap_homolog.py",
+                    "disulfides": "structure/disulfides.py"
                 }[command]
                 try:
                     result = run_script(script_name, ['--help'])
@@ -441,8 +451,9 @@ def main():
         add_help=False  # We'll handle help manually
     )
     
-    parser.add_argument("command", 
-                       choices=["rmsd", "rmsf", "dccm", "pca", "pca-fel-kde", "rotation", "angle"],
+    parser.add_argument("command",
+                       choices=["rmsd", "rmsd-domains", "rmsf", "dccm", "pca", "pca-fel-kde", "rotation", "angle",
+                                "glycotransfer", "swap-homolog", "disulfides"],
                        help="Analysis command to execute")
     
     # Parse known args to get command, pass rest to subparser
@@ -451,12 +462,17 @@ def main():
     # Map commands to script names
     script_map = {
         "rmsd": "rmsd_analysis.py",
+        "rmsd-domains": "rmsd_domains.py",
         "rmsf": "rmsf.py",
         "dccm": "dccm.py",
         "pca": "pca_fel.py",
         "pca-fel-kde": "pca_fel_kde.py",
         "rotation": "rotational_properties.py",
-        "angle": "v1_v2_angles.py"
+        "angle": "v1_v2_angles.py",
+        # structure building: nested paths resolve through get_script_path
+        "glycotransfer": "structure/glycotransfer.py",
+        "swap-homolog": "structure/swap_homolog.py",
+        "disulfides": "structure/disulfides.py"
     }
     
     script_name = script_map[args.command]

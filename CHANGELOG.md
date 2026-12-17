@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.3.0
+
+Structure building added, as three commands that form one pipeline.
+
+* **`glycotransfer`** -- transfer a CHARMM-GUI glycoprotein parameterisation
+  onto a homologous structure that has none. Vendored unmodified.
+* **`swap-homolog`** -- replace the solute of an assembled system with a
+  homologue, keeping the reference box, membrane and solvent. Residues are
+  paired by Needleman-Wunsch alignment, never by residue number. Reads and
+  writes `.gro` and `.pdb`. `--transfer` selects which parts of the reference
+  come across; `--ref-top`/`--target-top` define the solute from the topology,
+  so covalently bound lipids and cofactors are included automatically, and
+  give exact charges.
+* **`disulfides`** -- report SG-SG pairs at bonding distance that carry no
+  bond in the topology, and with `--apply` add them: removes both thiol
+  hydrogens, copies cystine types and charges from a reference that has one,
+  and rebuilds angles, 1-4 pairs and proper dihedrals from the bond graph.
+  Reporting is the default.
+
+Example data under `examples/glycoprotein_WT/`.
+
+# Changelog
+
 All notable changes to Mec_Property are recorded here.
 
 ## [1.2.0]

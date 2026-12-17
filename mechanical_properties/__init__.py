@@ -9,10 +9,13 @@ from .wrappers import (
     plot_momentum,
     fix_columns,
     extract_properties,
-    run_all_analysis
+    run_all_analysis,
+    glycotransfer,
+    swap_homolog,
+    disulfides
 )
 
-__version__ = "1.2.0"
+__version__ = "1.3.0"
 __author__ = "Anacleto Silva de Souza"
 __email__ = "anacletosilvadesouza@usp.br"
 
@@ -22,5 +25,8 @@ __all__ = [
     'plot_momentum',
     'fix_columns',
     'extract_properties',
-    'run_all_analysis'
+    'run_all_analysis',
+    'glycotransfer',
+    'swap_homolog',
+    'disulfides'
 ]

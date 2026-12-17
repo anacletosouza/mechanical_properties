@@ -245,7 +245,9 @@ class RMSDAnalyzer:
                     )
 
                     times.append(ts.time)
-                    rmsds.append(r * 10)
+                    # MDAnalysis positions are already in Angstrom, and rms.rmsd
+                    # returns the same unit as its input, so no conversion is applied.
+                    rmsds.append(r)
 
                 self.results[name][region] = (np.array(times), np.array(rmsds))
 
@@ -299,7 +301,8 @@ class RMSDAnalyzer:
                         ref = ref_coords_by_chain[chain]
 
                         r = rms.rmsd(mobile, ref, superposition=True)
-                        chain_rmsds.append(r * 10)
+                        # Already in Angstrom (see note above).
+                        chain_rmsds.append(r)
 
                     # Average of per-chain RMSDs
                     avg_rmsd = np.mean(chain_rmsds)

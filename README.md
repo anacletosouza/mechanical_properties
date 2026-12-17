@@ -592,3 +592,106 @@ The residue names present in a given system can be listed with:
 python -c "import MDAnalysis as mda, numpy as np; \
 u = mda.Universe('fit_ref.tpr'); print(np.unique(u.atoms.resnames))"
 ```
+
+
+---
+
+## Structure building
+
+Three commands that build a homologue's system from a reference that is
+already parameterised. They are meant to be run in order, but each stands
+alone.
+
+```
+glycotransfer   reference topology + coordinates + target PDB
+                        -> target topology + coordinates
+disulfides      topology + coordinates  -> report, or patched topology
+swap-homolog    assembled system + target  -> target in that system
+```
+
+A worked example, with data, is in `mechanical_properties/examples/glycoprotein_WT/`.
+
+### `mec-property glycotransfer`
+
+Transfers atom types, charges, bonds, impropers, CMAP terms, position
+restraints, glycan ring restraints, disulfides, terminal and glycosylation
+patches, and the glycans themselves, from a parameterised reference onto a
+homologue given as a protein-only PDB. Angles, 1-4 pairs and proper dihedrals
+are rebuilt from the resulting bond graph. Glycosylation sites are matched by
+sequence alignment, so the two constructs may be numbered differently.
+
+```bash
+mec-property glycotransfer --ref-itp PRO?.itp --ref-coords ref.gro \
+                           --target-pdb target.pdb --map A=PROA B=PROB C=PROC \
+                           --out-dir built
+```
+
+`--self-test` rebuilds the reference from itself and compares every term; use
+it when you change reference.
+
+### `mec-property swap-homolog`
+
+Replaces the solute of an assembled system -- in a membrane, in solvent, or
+both -- with a homologue, keeping everything around it.
+
+```bash
+mec-property swap-homolog --system solv_ions.gro --target built/target_glycosylated.gro \
+                          --ref-top ref/PRO?.itp --target-top built/toppar/PRO?.itp \
+                          --output system_swapped.gro --aligned-target aligned.gro
+```
+
+What makes it general:
+
+* **The solute is whatever the topologies cover.** With `--ref-top` the solute
+  is read from the moleculetypes and matched atom for atom, so a covalently
+  bound lipid, a cofactor or a glycan is part of it without being named.
+  Without a topology the target file's own residue names define it.
+* **Residues are paired by sequence alignment**, never by residue number. Two
+  constructs numbered differently, or differing in length, align correctly.
+  The per-chain identity is printed; a value under 30% is flagged, and an
+  overall RMSD above 0.5 nm draws a note, because both usually mean the chains
+  do not correspond rather than that the homologues differ.
+* **`--transfer`** chooses what comes across from the reference: any of
+  `membrane`, `solvent`, `ions`, or `all`/`none`. Default is all three.
+* **Transmembrane residues are upweighted** in the fit (`--tm-weight`, default
+  10), because they set the register in the bilayer. The bilayer is found from
+  the lipid head-group atom (`--bilayer-atom`, default `P`). For a soluble
+  system pass `--tm-weight 1`.
+* **The box is copied verbatim**, all nine fields, so triclinic and hexagonal
+  cells survive. A PDB `CRYST1` record is converted.
+* Clashing lipids, waters and ions are deleted whole residue at a time
+  (`--cutoff`), and the net charge is restored with ions. Charges come from
+  the topology when given; otherwise from a formal-charge table, which the run
+  checks against the reference and warns about if it does not come out neutral.
+
+`--aligned-target` writes the superposed homologue alone, with the reference
+box, which is the quickest way to check placement in VMD:
+
+```tcl
+mol new solv_ions.gro
+mol new target_aligned.gro
+pbc box -mol 0
+pbc wrap -compound res -center com -centersel "not water and not ions" -all
+```
+
+### `mec-property disulfides`
+
+A CHARMM-GUI topology records cysteines as the builder left them. If the
+reference was built with every cysteine free, every structure derived from it
+inherits free cysteines even where two SG atoms sit at bonding distance.
+
+```bash
+mec-property disulfides --top toppar/PRO?.itp --coords target_glycosylated.gro
+```
+
+reports the SG-SG pairs within `--cutoff` (default 0.25 nm) that carry no bond.
+**Nothing is written without `--apply`**, because adding a bridge changes the
+chemistry and the point of a transfer is usually to preserve the reference's
+characteristics.
+
+With `--apply` each bridge costs both thiol hydrogens; the cystine types and
+charges are copied from a topology that already has one (`--template-top`),
+and angles, 1-4 pairs and proper dihedrals are rebuilt from the bond graph and
+diffed against the originals. With no template available the run stops rather
+than inventing parameters. Atom counts change, so the coordinate file has to
+lose the same hydrogens before `grompp`.

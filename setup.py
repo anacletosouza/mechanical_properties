@@ -18,7 +18,7 @@ with open("requirements.txt", "r", encoding="utf-8") as f:
 
 setup(
     name="mechanical_properties",
-    version="1.2.0",
+    version="1.3.0",
     author="Anacleto Silva de Souza",
     author_email="anacletosilvadesouza@usp.br",
     description="Mec_Property: Mechanical Properties Analysis Toolkit for molecular dynamics analysis of all-atom and coarse-grained models",
@@ -39,6 +39,9 @@ setup(
             'extract-properties=mechanical_properties.wrappers:extract_properties',
             'rotational-analysis=mechanical_properties.wrappers:rotational_analysis',
             'pca-fel-kde=mechanical_properties.wrappers:pca_fel_kde',
+            'glycotransfer=mechanical_properties.wrappers:glycotransfer',
+            'swap-homolog=mechanical_properties.wrappers:swap_homolog',
+            'disulfides=mechanical_properties.wrappers:disulfides',
         ],
     },
     package_data={
@@ -55,6 +58,9 @@ setup(
             'scripts/pca_fel.py',
             'scripts/v1_v2_angles.py',
             'scripts/_plain_axes.py',
+            'scripts/structure/*.py',
+            'scripts/structure/*.md',
+            'examples/*/*',
         ],
     },
     include_package_data=True,
