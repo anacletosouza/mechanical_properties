@@ -4,10 +4,10 @@
 
 Structure building added, as three commands that form one pipeline.
 
-* **`glycotransfer`** -- transfer a CHARMM-GUI glycoprotein parameterisation
+* **`glycotransfer`** -- transfer a CHARMM-GUI glycoprotein parameterization
   onto a homologous structure that has none. Vendored unmodified.
 * **`swap-homolog`** -- replace the solute of an assembled system with a
-  homologue, keeping the reference box, membrane and solvent. Residues are
+  homolog, keeping the reference box, membrane and solvent. Residues are
   paired by Needleman-Wunsch alignment, never by residue number. Reads and
   writes `.gro` and `.pdb`. `--transfer` selects which parts of the reference
   come across; `--ref-top`/`--target-top` define the solute from the topology,
@@ -38,13 +38,13 @@ All notable changes to Mec_Property are recorded here.
 - Distributions are smoothed histograms in **frames per bin** of a stated width
   (the area under each curve is that replica's number of frames), on one x range
   shared by every replica. `--normalize` draws probability densities instead.
-- Colour-blind-safe palette (Okabe & Ito 2008): blue, vermillion, black and
+- Color-blind-safe palette (Okabe & Ito 2008): blue, vermillion, black and
   reddish purple for the first four series, then sky blue, orange, bluish green
   and yellow. These four are the set of distinct hues that stays most apart
   under simulated deuteranopia, protanopia and tritanopia (Machado et al. 2009).
   Each series also has its own line style (and each bar its own hatch), so the
   figures read in greyscale too. RMSD, RMSF and DCCM use the same palette; the
-  DCCM map is blue–white–vermillion, centred on 0.
+  DCCM map is blue–white–vermillion, centered on 0.
 - The fitted line of the angular MSD is drawn only over the lags the fit used
   (it was drawn over 30 lags while the fit used 8).
 - Each figure title starts with the system: `--label`, by default the last
@@ -87,9 +87,9 @@ All notable changes to Mec_Property are recorded here.
 
 ### Changed — output files are not backward compatible
 
-Angular momentum and rotational energy are no longer normalised by ħ and k<sub>B</sub>T.
+Angular momentum and rotational energy are no longer normalized by ħ and k<sub>B</sub>T.
 They are written on the kDa–nm–ns system instead, together with angular velocity, so
-that every reported value stands on its own without a normalising constant:
+that every reported value stands on its own without a normalizing constant:
 
 | Quantity | 1.0.0 | 1.1.0 |
 | -------- | ----- | ----- |
@@ -124,7 +124,7 @@ cannot be compared with files written by 1.1.0.
 
 `compute_intrinsic_rotation` in `v1_v2_angles.py` computed the per-vector angular
 momentum and rotational energy from positions in ångström and masses in amu, without the
-conversion to metres and kilograms that `compute_rotational` in `rotational_properties.py`
+conversion to meters and kilograms that `compute_rotational` in `rotational_properties.py`
 already performed. The angular velocity was unaffected, because the ångström and amu
 factors cancel in I⁻¹L, but angular momentum and rotational energy were off from SI by a
 factor of about 1.7 × 10⁻⁴⁷. Dividing such a value by ħ or k<sub>B</sub>T produced a

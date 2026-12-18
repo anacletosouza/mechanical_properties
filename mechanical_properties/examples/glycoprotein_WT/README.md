@@ -7,9 +7,9 @@ structure-building pipeline end to end.
 |---|---|
 | `WT.gro`, `WT.pdb` | reference coordinates, protein + glycans, 72,886 atoms |
 | `PROA_WT.itp`, `PROB_WT.itp`, `PROC_WT.itp` | reference topology, one moleculetype per chain |
-| `target.pdb` | the homologue to build: 3 chains, heavy atoms only, no glycans, no topology |
+| `target.pdb` | the homolog to build: 3 chains, heavy atoms only, no glycans, no topology |
 
-## 1. Transfer the parameterisation
+## 1. Transfer the parameterization
 
 ```bash
 mec-property glycotransfer \
@@ -21,7 +21,7 @@ mec-property glycotransfer \
 ```
 
 Writes `built/toppar/PRO?.itp`, `built/target_glycosylated.gro` and the
-minimisation inputs. About 35 s. 69 glycosylation sites are carried over and
+minimization inputs. About 35 s. 69 glycosylation sites are carried over and
 the missing hydrogens are rebuilt.
 
 ## 2. Check the cysteines
@@ -38,7 +38,7 @@ the reference's characteristics. See the note in the main README.
 
 ## 3. Put it in a membrane
 
-With an assembled membrane system whose solute is a homologue of this one:
+With an assembled membrane system whose solute is a homolog of this one:
 
 ```bash
 mec-property swap-homolog \
@@ -49,7 +49,7 @@ mec-property swap-homolog \
     --aligned-target target_aligned.gro
 ```
 
-`target_aligned.gro` is the homologue alone in the reference's box, for
+`target_aligned.gro` is the homolog alone in the reference's box, for
 checking the placement in VMD before committing to the full system.
 
 ## Notes on this particular example

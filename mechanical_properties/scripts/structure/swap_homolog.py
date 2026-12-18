@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-swap_homolog -- replace a solute in an assembled system with a homologue.
+swap_homolog -- replace a solute in an assembled system with a homolog.
 
 Part of Mec_Property.  Pairs with glycotransfer: that tool builds a target
-topology and coordinates from a parameterised reference, this one drops the
+topology and coordinates from a parameterized reference, this one drops the
 target into the reference's box, membrane and solvent.
 
     glycotransfer --ref-itp PRO?.itp --ref-coords WT.gro \
@@ -20,7 +20,7 @@ General, not specific to one system:
     residue names define it.  No list of sugar or lipid names is hard-coded.
   * **Any numbering.**  Residues are paired by Needleman-Wunsch alignment
     (gt_topology.align_global), never by residue number, so the reference and
-    the homologue may be numbered differently and differ in length.
+    the homolog may be numbered differently and differ in length.
   * **Any format.**  .gro or .pdb on either side.
   * **Any surroundings.**  Membrane, solvent and ions are carried over from
     the reference; --transfer selects which.
@@ -295,22 +295,22 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="swap-homolog",
         description="Replace a solute in an assembled system with a "
-                    "homologue, keeping the reference box and surroundings.",
+                    "homolog, keeping the reference box and surroundings.",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter)
     p.add_argument("--system", required=True,
                    help="assembled reference .gro/.pdb: solute plus whatever "
                         "surrounds it")
     p.add_argument("--target", required=True,
-                   help="homologue .gro/.pdb: the solute alone")
+                   help="homolog .gro/.pdb: the solute alone")
     p.add_argument("--output", default="system_swapped.gro")
     p.add_argument("--aligned-target", metavar="FILE",
-                   help="also write the superposed homologue alone, with the "
+                   help="also write the superposed homolog alone, with the "
                         "box of --system (useful in VMD)")
     p.add_argument("--ref-top", nargs="*", default=[], metavar="ITP",
                    help="reference solute topology: defines the solute "
                         "exactly and gives its charge")
     p.add_argument("--target-top", nargs="*", default=[], metavar="ITP",
-                   help="target solute topology: same, for the homologue")
+                   help="target solute topology: same, for the homolog")
     p.add_argument("--transfer", default="membrane,solvent,ions",
                    help="which parts of the reference to carry over: any of "
                         "membrane, solvent, ions; or 'all' or 'none'")
@@ -471,7 +471,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                                100.0 * nident / nmatch if nmatch else 0.0, nca))
         if nmatch and nident / nmatch < 0.30:
             print("      WARNING: identity under 30%; check that the chains "
-                  "correspond and that these really are homologues.")
+                  "correspond and that these really are homologs.")
 
     if len(ref_pts) < 3:
         sys.exit("Too few aligned CA atoms (%d) to superpose." % len(ref_pts))
@@ -491,7 +491,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     print("  RMSD after fit: weighted %.3f | overall %.3f | TM %.3f nm"
           % (rmsd_w, rmsd_all, rmsd_tm))
     if rmsd_all > 0.5:
-        print("    NOTE: an overall RMSD this large between homologues can "
+        print("    NOTE: an overall RMSD this large between homologs can "
               "mean a real conformational difference -- or a mis-pairing. "
               "Check the identity printed per chain above.")
 
@@ -657,7 +657,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print("  (the target's own moleculetype(s) first, in file order)")
     for rn in sorted(counts):
         print("  %-8s %d" % (rn, counts[rn]))
-    print("\nNext: energy minimisation with position restraints on the "
+    print("\nNext: energy minimization with position restraints on the "
           "solute, then\nNVT/NPT equilibration with the restraints released "
           "gradually.")
     return 0

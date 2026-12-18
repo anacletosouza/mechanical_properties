@@ -10,7 +10,7 @@
 
 ### Structural, Dynamical and Mechanical Analysis of Molecular Dynamics Simulations
 
-*Automated workflows for RMSD, RMSF, DCCM, PCA/FEL, Rotational Dynamics and Vector-Based Structural Analyses*
+*Automated workflows for RMSD, RMSF, DCCM, PCA/FEL, Rotational Dynamics and Vector-Based Structural Analyzes*
 
 </div>
 
@@ -212,7 +212,7 @@ RMSD/<variant>/
 
 ## Description
 
-Root Mean Square Fluctuation (RMSF) and Dynamic Cross-Correlation Matrix (DCCM) analyses were performed from `0` to `500 ns` across the functional domains:
+Root Mean Square Fluctuation (RMSF) and Dynamic Cross-Correlation Matrix (DCCM) analyzes were performed from `0` to `500 ns` across the functional domains:
 
 * **NTD** (14–305 in WT; 11–302 in Delta/Omicron)
 * **RBD** (332–531 in WT; 329–528 in Delta/Omicron)
@@ -485,7 +485,7 @@ mecprop_figures/
 
 # Data
 
-The trajectories analysed with this package are deposited at Zenodo:
+The trajectories analyzed with this package are deposited at Zenodo:
 
 **DOI [10.5281/zenodo.20379415](https://doi.org/10.5281/zenodo.20379415)**
 
@@ -568,7 +568,7 @@ Note that the reported rotational energy is $\frac{1}{2} L\cdot\omega$ evaluated
 
 By default every rotational property is computed over the whole system contained in the trajectory (`--selection all`), glycans included.
 
-> **Check this default against your system.** `all` means every atom the trajectory holds, which for a membrane-embedded protein includes the bilayer, and for an unstripped trajectory the solvent and ions as well. Angular momentum, rotational energy, torque and the rotational diffusion coefficient are then dominated by whatever carries most of the moment of inertia, which is usually not the molecule of interest: an area lipid patch contributes an order of magnitude more than the protein embedded in it. Pass an explicit `--selection` whenever the trajectory contains anything besides the molecule being analysed.
+> **Check this default against your system.** `all` means every atom the trajectory holds, which for a membrane-embedded protein includes the bilayer, and for an unstripped trajectory the solvent and ions as well. Angular momentum, rotational energy, torque and the rotational diffusion coefficient are then dominated by whatever carries most of the moment of inertia, which is usually not the molecule of interest: an area lipid patch contributes an order of magnitude more than the protein embedded in it. Pass an explicit `--selection` whenever the trajectory contains anything besides the molecule being analyzed.
 
 To restrict the analysis to the protein only, use either of:
 
@@ -598,8 +598,8 @@ u = mda.Universe('fit_ref.tpr'); print(np.unique(u.atoms.resnames))"
 
 ## Structure building
 
-Three commands that build a homologue's system from a reference that is
-already parameterised. They are meant to be run in order, but each stands
+Three commands that build a homolog's system from a reference that is
+already parameterized. They are meant to be run in order, but each stands
 alone.
 
 ```
@@ -615,8 +615,8 @@ A worked example, with data, is in `mechanical_properties/examples/glycoprotein_
 
 Transfers atom types, charges, bonds, impropers, CMAP terms, position
 restraints, glycan ring restraints, disulfides, terminal and glycosylation
-patches, and the glycans themselves, from a parameterised reference onto a
-homologue given as a protein-only PDB. Angles, 1-4 pairs and proper dihedrals
+patches, and the glycans themselves, from a parameterized reference onto a
+homolog given as a protein-only PDB. Angles, 1-4 pairs and proper dihedrals
 are rebuilt from the resulting bond graph. Glycosylation sites are matched by
 sequence alignment, so the two constructs may be numbered differently.
 
@@ -632,7 +632,7 @@ it when you change reference.
 ### `mec-property swap-homolog`
 
 Replaces the solute of an assembled system -- in a membrane, in solvent, or
-both -- with a homologue, keeping everything around it.
+both -- with a homolog, keeping everything around it.
 
 ```bash
 mec-property swap-homolog --system solv_ions.gro --target built/target_glycosylated.gro \
@@ -650,7 +650,7 @@ What makes it general:
   constructs numbered differently, or differing in length, align correctly.
   The per-chain identity is printed; a value under 30% is flagged, and an
   overall RMSD above 0.5 nm draws a note, because both usually mean the chains
-  do not correspond rather than that the homologues differ.
+  do not correspond rather than that the homologs differ.
 * **`--transfer`** chooses what comes across from the reference: any of
   `membrane`, `solvent`, `ions`, or `all`/`none`. Default is all three.
 * **Transmembrane residues are upweighted** in the fit (`--tm-weight`, default
@@ -664,7 +664,7 @@ What makes it general:
   the topology when given; otherwise from a formal-charge table, which the run
   checks against the reference and warns about if it does not come out neutral.
 
-`--aligned-target` writes the superposed homologue alone, with the reference
+`--aligned-target` writes the superposed homolog alone, with the reference
 box, which is the quickest way to check placement in VMD:
 
 ```tcl

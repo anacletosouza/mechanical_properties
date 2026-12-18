@@ -181,12 +181,12 @@ def _run_structure(script, name):
 
 
 def glycotransfer():
-    """Transfer a glycoprotein parameterisation onto a homologue."""
+    """Transfer a glycoprotein parameterization onto a homolog."""
     _run_structure("glycotransfer.py", "glycotransfer")
 
 
 def swap_homolog():
-    """Replace a solute in an assembled system with a homologue."""
+    """Replace a solute in an assembled system with a homolog."""
     _run_structure("swap_homolog.py", "swap-homolog")
 
 
