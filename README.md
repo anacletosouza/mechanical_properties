@@ -129,6 +129,20 @@ only through the same fit, as above.
 the angle between them along the trajectory, with its angular velocity, angular momentum, torque
 and rotational energy.
 
+The four hinge angles of the SARS-CoV-2 Spike stalk, over 500 ns: the four all-atom replicas
+pooled (black) against the two Martini 3 replicas optimized with `auto_mart3` (blue).
+
+![hinge angles of the Spike, all-atom and coarse-grained](docs/figures/spike_hinge_angles_AA_CG.png)
+
+| angle | all-atom | Martini 3 |
+|---|---|---|
+| θ₁ (vTM–v1) | 125 ± 18° | 113 ± 7° |
+| θ₂ (v1–v2) | 121 ± 22° | 125 ± 14° |
+| θ₃ (v2–v3) | 141 ± 11° | 139 ± 9° |
+| θ<sub>tilt</sub> (vTM–v3) | 125 ± 16° | 121 ± 15° |
+
+Per replica, the same four angles:
+
 | | all-atom (CHARMM36) | coarse-grained (Martini 3) |
 |---|---|---|
 | θ₂ (v1, v2) | ![](docs/figures/angle_theta2_aa.png) | ![](docs/figures/angle_theta2_cg.png) |
@@ -704,7 +718,7 @@ disulfides      topology + coordinates  -> report, or patched topology
 swap-homolog    assembled system + target  -> target in that system
 ```
 
-A worked example, with data, is in `mechanical_properties/examples/glycoprotein_WT/`.
+A worked example, with data, is in `mechanical_properties/examples/` (`spike_demo/`: reduced all-atom and coarse-grained trajectories of the Spike).
 
 ### `mec-property glycotransfer`
 
