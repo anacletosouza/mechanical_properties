@@ -13,6 +13,10 @@ from sklearn.decomposition import PCA
 import warnings
 warnings.filterwarnings('ignore')
 
+import os as _os
+sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from _selection import protein_backbone_selection  # noqa: E402
+
 # =====================================================
 # PCA-FEL-KDE ANALYZER
 # =====================================================
