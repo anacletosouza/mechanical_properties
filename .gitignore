@@ -1,0 +1,19 @@
+# Build artefacts. These must not be tracked: setuptools can copy a stale file out of
+# build/ instead of the current source, so a tracked build/ directory can install an
+# older version of a script than the one in mechanical_properties/.
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Python
+__pycache__/
+*.py[cod]
+*.so
+.venv/
+venv/
+
+# Backups left by patch scripts and editors
+*.bak
+*.bak-units
+*~
